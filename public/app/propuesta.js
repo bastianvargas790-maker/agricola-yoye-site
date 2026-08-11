@@ -35,7 +35,7 @@
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
       source: '/api/panels?panel=descole',
-      note: 'Dashboard propio calculado desde el estado de descole y la superficie. El Excel no se proyecta.'
+      note: 'Criterio maestro: “No aplica” se excluye; “No aplica (plantación nueva)” y “Descolado” cuentan como superficie resuelta.'
     },
     aforo: {
       eyebrow: 'Uniformidad · Dashboard',
