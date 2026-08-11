@@ -1,0 +1,923 @@
+(() => {
+  'use strict';
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const normal = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const numberOrNull = value => value === '' || value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+  const finite = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+  const dateLabel = value => value ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`)) : 'Sin información';
+  const formatHa = value => finite(value) ? `${Number(value).toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha` : 'Sin información';
+  const fmt = (value, digits = 1) => finite(value) ? Number(value).toLocaleString('es-CL', { maximumFractionDigits: digits }) : '—';
+  const unique = values => [...new Set(values.filter(Boolean).map(value => String(value).trim()))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+
+  const cropInfo = {
+    cerezo: { name: 'Cerezo', image: 'cerezo.webp', accent: '#8a2035' },
+    nogal: { name: 'Nogal', image: 'nogal.webp', accent: '#708040' },
+    ciruelo: { name: 'Ciruelo', image: 'ciruelo.webp', accent: '#754178' },
+    naranjo: { name: 'Naranjo', image: 'naranjo.webp', accent: '#d97925' },
+    duraznero: { name: 'Duraznero', image: 'duraznero.webp', accent: '#d56559' },
+    nectarino: { name: 'Nectarino', image: 'nectarino.webp', accent: '#c75268' }
+  };
+
+  const operationalPanels = {
+    acid: {
+      eyebrow: 'Aplicaciones · Dashboard',
+      title: 'Control de ácido peracético',
+      description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
+      url: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/preview?gid=1817385619&rm=minimal&single=true&widget=true&headers=false',
+      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1817385619',
+      note: 'Se proyecta solo la pestaña Dashboard. La base, inventario y registros no aparecen en esta vista.'
+    },
+    descole: {
+      eyebrow: 'Mantención · Dashboard',
+      title: 'Estado de descoles',
+      description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
+      url: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/preview?gid=1249821201&rm=minimal&single=true&widget=true&headers=false',
+      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1249821201',
+      note: 'Se proyecta únicamente Dashboard Descole; las hojas auxiliares permanecen ocultas.'
+    },
+    aforo: {
+      eyebrow: 'Uniformidad · Dashboard',
+      title: 'Aforo Rinconada',
+      description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
+      url: 'https://drive.google.com/file/d/1Tn2xOOBojYscgqdZV08R5AQzDE-tA0-A/preview',
+      external: 'https://docs.google.com/spreadsheets/d/1Tn2xOOBojYscgqdZV08R5AQzDE-tA0-A/edit',
+      note: 'El archivo actual está en formato Excel dentro de Drive. Se abre en modo de visualización y el acceso directo apunta al Dashboard principal.'
+    },
+    probes: {
+      eyebrow: 'Sondas · Grafana',
+      title: 'Resumen de suelo',
+      description: 'Humedad, temperatura y conductividad eléctrica del suelo desde el panel proporcionado por Grafana.',
+      url: null,
+      external: 'https://agricolayoye.ag247.cl/d/Gap4VTcGFS/resumen-suelo-celular?orgId=1&refresh=2h',
+      note: 'Grafana actualmente bloquea la vista embebida. El acceso directo conserva la sesión del proveedor y evita mostrar un panel roto.'
+    }
+  };
+
+  const state = {
+    db: null,
+    session: null,
+    profile: null,
+    quarters: [],
+    probes: [],
+    recentIrrigations: [],
+    currentIrrigations: [],
+    technical: [],
+    technicalLoaded: false,
+    selectedQuarter: null,
+    dashboardDays: '30',
+    generalDays: 'season',
+    formStep: 1,
+    installPrompt: null,
+    currentView: 'inicio'
+  };
+
+  const OFFLINE_DB = 'yoye-offline-v1';
+  const OFFLINE_STORE = 'pending-irrigations';
+  const SNAPSHOT_STORE = 'core-snapshots';
+  let offlineDbPromise;
+  let queueSyncRunning = false;
+
+  function offlineDb() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB no disponible'));
+    if (offlineDbPromise) return offlineDbPromise;
+    offlineDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(OFFLINE_DB, 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(OFFLINE_STORE)) db.createObjectStore(OFFLINE_STORE, { keyPath: 'local_id' });
+        if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'user_id' });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('No fue posible abrir la cola local'));
+    });
+    return offlineDbPromise;
+  }
+
+  async function queueTransaction(mode, action) {
+    const db = await offlineDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(OFFLINE_STORE, mode);
+      const request = action(transaction.objectStore(OFFLINE_STORE));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Error en la cola local'));
+    });
+  }
+
+  const queuedIrrigations = () => queueTransaction('readonly', store => store.getAll());
+  const putQueuedIrrigation = item => queueTransaction('readwrite', store => store.put(item));
+  const deleteQueuedIrrigation = id => queueTransaction('readwrite', store => store.delete(id));
+
+  async function snapshotTransaction(mode, action) {
+    const db = await offlineDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(SNAPSHOT_STORE, mode);
+      const request = action(transaction.objectStore(SNAPSHOT_STORE));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Error al guardar los datos auxiliares'));
+    });
+  }
+
+  async function saveCoreSnapshot() {
+    if (!state.session?.user?.id || !state.quarters.length) return;
+    try {
+      await snapshotTransaction('readwrite', store => store.put({
+        user_id: state.session.user.id,
+        saved_at: new Date().toISOString(),
+        quarters: state.quarters,
+        probes: state.probes,
+        profile: state.profile,
+        recentIrrigations: state.recentIrrigations
+      }));
+    } catch (error) {
+      console.warn('No fue posible actualizar la copia auxiliar', error);
+    }
+  }
+
+  async function restoreCoreSnapshot() {
+    const userId = state.session?.user?.id;
+    if (!userId) return false;
+    try {
+      const snapshot = await snapshotTransaction('readonly', store => store.get(userId));
+      if (!snapshot?.quarters?.length) return false;
+      state.quarters = snapshot.quarters;
+      state.probes = snapshot.probes || [];
+      state.profile = snapshot.profile || null;
+      state.recentIrrigations = snapshot.recentIrrigations || [];
+      renderProfile();
+      renderHome();
+      renderQuarterFilters();
+      renderQuarters();
+      $('#syncText').textContent = `Copia del dispositivo · ${dateLabel(snapshot.saved_at.slice(0, 10))}`;
+      return true;
+    } catch (error) {
+      console.warn('No fue posible recuperar la copia auxiliar', error);
+      return false;
+    }
+  }
+
+  async function updateOfflineQueueState() {
+    const banner = $('#offlineQueueState');
+    if (!banner) return;
+    try {
+      const userId = state.session?.user?.id;
+      const items = (await queuedIrrigations()).filter(item => !userId || item.user_id === userId);
+      const conflicts = items.filter(item => item.status === 'conflict' || item.status === 'error').length;
+      banner.hidden = items.length === 0;
+      banner.classList.toggle('conflict', conflicts > 0);
+      $('#offlineQueueTitle').textContent = conflicts ? `${conflicts} registros requieren revisión` : `${items.length} ${items.length === 1 ? 'registro pendiente' : 'registros pendientes'}`;
+      $('#offlineQueueDetail').textContent = conflicts ? 'No se sobrescribió información existente. Revisa la conexión o el registro de la misma fecha.' : navigator.onLine ? 'Listos para sincronizar con la base.' : 'Guardados en este dispositivo; se subirán al recuperar conexión.';
+      $('#syncOfflineQueue').disabled = !navigator.onLine || queueSyncRunning;
+    } catch (error) {
+      console.warn('No fue posible revisar la cola local', error);
+      banner.hidden = true;
+    }
+  }
+
+  async function syncPendingIrrigations(manual = false) {
+    if (queueSyncRunning || !navigator.onLine || !state.db || !state.session) return;
+    queueSyncRunning = true;
+    const banner = $('#offlineQueueState');
+    banner?.classList.add('syncing');
+    await updateOfflineQueueState();
+    let synced = 0;
+    let conflicts = 0;
+    try {
+      const items = (await queuedIrrigations()).filter(item => item.user_id === state.session.user.id);
+      for (const item of items) {
+        const duplicate = await state.db.from('registros_riego').select('id').eq('cuartel_id', item.payload.cuartel_id).eq('fecha', item.payload.fecha).eq('activo', true).limit(1);
+        if (duplicate.error) {
+          item.status = 'error';
+          item.last_error = 'No fue posible comprobar duplicados.';
+          item.retries = (item.retries || 0) + 1;
+          await putQueuedIrrigation(item);
+          conflicts += 1;
+          continue;
+        }
+        if (duplicate.data?.length) {
+          item.status = 'conflict';
+          item.last_error = 'Ya existe un registro activo para este cuartel y fecha.';
+          await putQueuedIrrigation(item);
+          conflicts += 1;
+          continue;
+        }
+        const result = await state.db.from('registros_riego').insert(item.payload).select('id').single();
+        if (result.error) {
+          item.status = 'error';
+          item.last_error = 'El servidor rechazó el registro o la conexión se interrumpió.';
+          item.retries = (item.retries || 0) + 1;
+          await putQueuedIrrigation(item);
+          conflicts += 1;
+          continue;
+        }
+        await deleteQueuedIrrigation(item.local_id);
+        synced += 1;
+      }
+      if (synced) {
+        await refreshCoreData(false);
+        showStatus(`${synced} ${synced === 1 ? 'registro sincronizado' : 'registros sincronizados'} con la base.`, 'success', 5000);
+      } else if (manual && conflicts) showStatus('Hay registros pendientes que requieren revisión; no se sobrescribió ningún dato.', 'error', 6000);
+    } catch (error) {
+      console.error(error);
+      if (manual) showStatus('La sincronización se interrumpió. Los registros siguen guardados en el dispositivo.', 'error', 6000);
+    } finally {
+      queueSyncRunning = false;
+      banner?.classList.remove('syncing');
+      await updateOfflineQueueState();
+    }
+  }
+
+  const cropKey = value => {
+    const cleaned = normal(value);
+    if (cleaned.includes('durazn')) return 'duraznero';
+    if (cleaned.includes('nectarin')) return 'nectarino';
+    return Object.keys(cropInfo).find(key => cleaned.includes(key)) || cleaned;
+  };
+
+  function showStatus(message, tone = '', timeout = 3200) {
+    const element = $('#appStatus');
+    element.textContent = message;
+    element.className = `app-status ${tone}`.trim();
+    element.hidden = false;
+    clearTimeout(showStatus.timer);
+    if (timeout) showStatus.timer = setTimeout(() => { element.hidden = true; }, timeout);
+  }
+
+  function setConnection(online) {
+    const pill = $('#connectionStatus');
+    pill.classList.toggle('offline', !online);
+    $('span', pill).textContent = online ? 'En línea' : 'Sin conexión';
+    pill.setAttribute('aria-label', online ? 'Estado: en línea' : 'Estado: sin conexión, los registros nuevos se guardan en el dispositivo');
+    if (!online) showStatus('Sin conexión: los riegos nuevos se guardarán en este dispositivo hasta recuperar señal.', '', 5000);
+  }
+
+  function greeting() {
+    const hour = new Date().getHours();
+    return hour < 12 ? 'Buenos días' : hour < 20 ? 'Buenas tardes' : 'Buenas noches';
+  }
+
+  function go(id) {
+    const target = $(`.view#${CSS.escape(id)}`);
+    if (!target) return;
+    state.currentView = id;
+    $$('.view').forEach(view => view.classList.toggle('active', view === target));
+    $$('.bottom-nav [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === id));
+    $('#viewTitle').textContent = target.dataset.title || 'Agrícola Yoye';
+    history.replaceState(null, '', `#${id}`);
+    $('#moreDialog')?.close();
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (id === 'general') loadGeneralDashboard();
+    if (id === 'tecnico') loadTechnical();
+    if (id === 'riego') prepareIrrigationForm();
+  }
+
+  function openOperationalPanel(key) {
+    const panel = operationalPanels[key];
+    if (!panel) return;
+    $$('.operation-card').forEach(card => card.classList.toggle('active', card.dataset.panel === key));
+    $('#panelEyebrow').textContent = panel.eyebrow;
+    $('#panelTitle').textContent = panel.title;
+    $('#panelDescription').textContent = panel.description;
+    $('#panelNote').textContent = panel.note;
+    const external = $('#openExternalPanel');
+    external.href = panel.external;
+    external.hidden = false;
+    $('#panelFrameWrap').innerHTML = panel.url
+      ? `<iframe class="panel-frame" src="${panel.url}" title="${panel.title}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`
+      : `<div class="panel-placeholder"><span class="operation-icon" aria-hidden="true">≈</span><b>Grafana requiere apertura segura</b><span>El servidor de sondas impide su proyección dentro de otra página. Puedes abrir el dashboard original sin salir de tu sesión de trabajo.</span><a class="primary-button" href="${panel.external}" target="_blank" rel="noopener noreferrer">Abrir Sondas Grafana ↗</a></div>`;
+  }
+
+  function rangeFor(period) {
+    const end = new Date();
+    const start = new Date(end);
+    if (period === 'month') start.setDate(1);
+    else if (period === 'season') {
+      const seasonYear = end.getMonth() >= 6 ? end.getFullYear() : end.getFullYear() - 1;
+      start.setFullYear(seasonYear, 6, 1);
+    } else start.setDate(end.getDate() - Number(period) + 1);
+    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+  }
+
+  function quarterFor(record) {
+    return state.quarters.find(quarter => String(quarter.id) === String(record.cuartel_id));
+  }
+
+  function recordMm(record, quarter = quarterFor(record)) {
+    if (finite(record.riego_aplicado_mm)) return Number(record.riego_aplicado_mm);
+    const volume = numberOrNull(record.volumen_real_m3 ?? record.volumen_calculado_m3);
+    const hectares = numberOrNull(quarter?.superficie_ha);
+    return volume !== null && hectares > 0 ? volume / (hectares * 10) : null;
+  }
+
+  function sum(rows, key) {
+    const values = rows.map(row => numberOrNull(row[key])).filter(value => value !== null);
+    return values.length ? values.reduce((total, value) => total + value, 0) : null;
+  }
+
+  function statsByCrop() {
+    const result = {};
+    state.quarters.forEach(quarter => {
+      const key = cropKey(quarter.cultivo);
+      if (!cropInfo[key]) return;
+      result[key] ||= { count: 0, surface: 0, surfaceCount: 0, varieties: new Set() };
+      result[key].count += 1;
+      if (finite(quarter.superficie_ha)) {
+        result[key].surface += Number(quarter.superficie_ha);
+        result[key].surfaceCount += 1;
+      }
+      if (quarter.variedad) result[key].varieties.add(quarter.variedad);
+    });
+    return result;
+  }
+
+  function cropCard(key, compact = false) {
+    const info = cropInfo[key];
+    const stat = statsByCrop()[key] || { count: 0, surface: 0, surfaceCount: 0, varieties: new Set() };
+    const varieties = [...stat.varieties];
+    return `<button class="crop-card" data-crop="${key}" style="--accent:${info.accent}" aria-label="Abrir ficha de ${info.name}">
+      <img src="../assets/img/portada/${info.image}" alt="Fotografía representativa de ${info.name}" loading="lazy" decoding="async">
+      <span class="content"><span class="eyebrow" style="color:#fff">Cultivo</span><h3>${info.name}</h3><p>${varieties.length ? esc(varieties.slice(0, 3).join(' · ')) : 'Variedades desde la base'}</p>
+      <span class="crop-meta"><span>${stat.count} cuarteles</span><span>${stat.surfaceCount ? formatHa(stat.surface) : 'Sin superficie'}</span>${compact ? '' : '<span>Abrir ficha ›</span>'}</span></span>
+    </button>`;
+  }
+
+  function renderHome() {
+    const quartersWithArea = state.quarters.filter(quarter => finite(quarter.superficie_ha));
+    const surface = quartersWithArea.reduce((total, quarter) => total + Number(quarter.superficie_ha), 0);
+    const crops = new Set(state.quarters.map(quarter => cropKey(quarter.cultivo)).filter(key => cropInfo[key]));
+    const configuredProbes = state.probes.filter(probe => probe.estado !== 'sin_configurar');
+    $('#homeKpis').innerHTML = `
+      <article class="kpi primary"><span>Superficie registrada</span><strong>${quartersWithArea.length ? formatHa(surface) : '—'}</strong><small>Base de cuarteles</small></article>
+      <article class="kpi"><span>Cuarteles</span><strong>${state.quarters.length}</strong><small>Activos</small></article>
+      <article class="kpi"><span>Cultivos</span><strong>${crops.size}</strong><small>Registrados</small></article>
+      <article class="kpi"><span>Sondas</span><strong>${configuredProbes.length}</strong><small>Configuradas</small></article>`;
+    $('#homeCrops').innerHTML = Object.keys(cropInfo).map(key => cropCard(key, true)).join('');
+    $('#cropList').innerHTML = Object.keys(cropInfo).map(key => cropCard(key)).join('');
+    $$('[data-crop]').forEach(card => {
+      card.onclick = () => {
+        const crop = cropInfo[card.dataset.crop];
+        go('tecnico');
+        $('#technicalSearch').value = crop.name;
+        loadTechnical().then(renderTechnical);
+      };
+    });
+    renderHomeAlerts();
+  }
+
+  function renderHomeAlerts() {
+    const latest = new Map();
+    state.recentIrrigations.forEach(record => {
+      if (!latest.has(String(record.cuartel_id))) latest.set(String(record.cuartel_id), record.fecha);
+    });
+    const incomplete = state.quarters.filter(quarter => !quarter.cultivo || !quarter.variedad || !finite(quarter.superficie_ha));
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 14);
+    const stale = state.quarters.filter(quarter => {
+      const date = latest.get(String(quarter.id));
+      return !date || new Date(`${date}T12:00:00`) < cutoff;
+    });
+    const alerts = [];
+    if (stale.length) alerts.push({ tone: '#a75c22', title: `${stale.length} cuarteles sin riego reciente`, detail: 'Dato detectado: no existe un registro en los últimos 14 días. Revisar si corresponde registrar o si el cuartel está sin riego.', go: 'general' });
+    if (incomplete.length) alerts.push({ tone: '#386b8f', title: `${incomplete.length} cuarteles con información incompleta`, detail: 'Dato detectado: falta cultivo, variedad o superficie. Confianza alta según campos vacíos de la base.', go: 'cuarteles' });
+    $('#homeAlerts').innerHTML = alerts.length ? alerts.map(alert => `<article class="alert-item" style="--tone:${alert.tone}"><i aria-hidden="true"></i><div><b>${esc(alert.title)}</b><span>${esc(alert.detail)} · ${dateLabel(todayIso())}</span></div><button data-go="${alert.go}" aria-label="Revisar ${esc(alert.title)}">›</button></article>`).join('') : '<div class="empty-state compact"><strong>Información al día</strong><span>No se detectaron registros incompletos ni atrasados con los criterios actuales.</span></div>';
+  }
+
+  function fillSelect(selector, values, firstLabel) {
+    const select = $(selector);
+    const current = select.value;
+    select.innerHTML = `<option value="">${firstLabel}</option>${values.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('')}`;
+    if ([...select.options].some(option => option.value === current)) select.value = current;
+  }
+
+  function renderQuarterFilters() {
+    fillSelect('#filterCrop', unique(state.quarters.map(quarter => quarter.cultivo)), 'Todos');
+    fillSelect('#filterHouse', unique(state.quarters.map(quarter => quarter.caseta)), 'Todas');
+    fillSelect('#filterEquipment', unique(state.quarters.map(quarter => quarter.equipo)), 'Todos');
+    const quarterSelect = $('#irrigationQuarter');
+    quarterSelect.innerHTML = '<option value="">Selecciona un cuartel</option>' + state.quarters.map(quarter => `<option value="${esc(quarter.id)}">${esc(quarter.codigo)} · ${esc(quarter.cultivo || 'Sin cultivo')}</option>`).join('');
+  }
+
+  function filteredQuarters() {
+    const term = normal($('#quarterSearch').value);
+    const crop = normal($('#filterCrop').value);
+    const house = normal($('#filterHouse').value);
+    const equipment = normal($('#filterEquipment').value);
+    const probe = $('#filterProbe').value;
+    const probeQuarterIds = new Set(state.probes.map(item => String(item.cuartel_id)));
+    const rows = state.quarters.filter(quarter => {
+      const haystack = normal([quarter.codigo, quarter.cultivo, quarter.variedad, quarter.caseta, quarter.equipo].join(' '));
+      const hasProbe = probeQuarterIds.has(String(quarter.id)) || quarter.tiene_sonda === true;
+      return (!term || haystack.includes(term)) && (!crop || normal(quarter.cultivo) === crop) && (!house || normal(quarter.caseta) === house) && (!equipment || normal(quarter.equipo) === equipment) && (!probe || (probe === 'yes') === hasProbe);
+    });
+    const sort = $('#quarterSort').value;
+    rows.sort((a, b) => {
+      if (sort === 'crop') return String(a.cultivo || '').localeCompare(String(b.cultivo || ''), 'es') || String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
+      if (sort === 'surface-desc') return (Number(b.superficie_ha) || -1) - (Number(a.superficie_ha) || -1);
+      if (sort === 'updated') return String(b.actualizado_en || '').localeCompare(String(a.actualizado_en || ''));
+      return String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true });
+    });
+    return rows;
+  }
+
+  function renderQuarters() {
+    const rows = filteredQuarters();
+    const probeByQuarter = new Map(state.probes.map(probe => [String(probe.cuartel_id), probe]));
+    $('#quarterCount').textContent = `${rows.length} de ${state.quarters.length} cuarteles`;
+    $('#quarterList').innerHTML = rows.length ? rows.map(quarter => {
+      const info = cropInfo[cropKey(quarter.cultivo)] || { accent: '#6f8d70' };
+      const probe = probeByQuarter.get(String(quarter.id));
+      const complete = Boolean(quarter.cultivo && quarter.variedad && finite(quarter.superficie_ha));
+      return `<button class="quarter-card" data-quarter="${esc(quarter.id)}" style="--accent:${info.accent}" aria-label="Abrir dashboard del cuartel ${esc(quarter.codigo)}">
+        <header><div><span class="eyebrow">${esc(quarter.cultivo || 'Sin cultivo')}</span><h3>${esc(quarter.codigo || 'Sin código')}</h3></div><span class="state ${complete ? '' : 'incomplete'}">${complete ? 'Activo' : 'Incompleto'}</span></header>
+        <p>${esc(quarter.variedad || 'Variedad sin información')}</p>
+        <div class="quarter-data"><span>Superficie<b>${formatHa(quarter.superficie_ha)}</b></span><span>Caseta<b>${esc(quarter.caseta || '—')}</b></span><span>Equipo<b>${esc(quarter.equipo || '—')}</b></span></div>
+        <div class="quarter-footer"><span>${probe ? `Sonda ${esc(probe.identificador || 'configurada')}` : 'Sin sonda'}</span><span>${quarter.actualizado_en ? `Actualizado ${dateLabel(quarter.actualizado_en.slice(0, 10))}` : 'Sin fecha de actualización'}</span></div>
+      </button>`;
+    }).join('') : '<div class="empty-state"><strong>Sin resultados</strong><span>Prueba con otros filtros o términos de búsqueda.</span></div>';
+    $$('[data-quarter]').forEach(card => { card.onclick = () => openDashboard(card.dataset.quarter); });
+  }
+
+  async function refreshCoreData(announce = false) {
+    if (!state.db || !state.session) return;
+    if (announce) showStatus('Actualizando cuarteles…', '', 0);
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const [quartersResult, probesResult, profileResult, recentResult] = await Promise.all([
+      state.db.from('cuarteles').select('*').eq('activo', true).order('codigo'),
+      state.db.from('sondas').select('*'),
+      state.db.from('perfiles').select('*').eq('id', state.session.user.id).maybeSingle(),
+      state.db.from('registros_riego').select('*').eq('activo', true).gte('fecha', thirtyDaysAgo.toISOString().slice(0, 10)).order('fecha', { ascending: false }).limit(1200)
+    ]);
+    const error = quartersResult.error || probesResult.error || profileResult.error || recentResult.error;
+    if (error) {
+      console.error(error);
+      $('#syncText').textContent = 'No fue posible sincronizar';
+      showStatus('No fue posible sincronizar con la base.', 'error');
+      if (!state.quarters.length) await restoreCoreSnapshot();
+      return;
+    }
+    state.quarters = quartersResult.data || [];
+    state.probes = probesResult.data || [];
+    state.profile = profileResult.data || null;
+    state.recentIrrigations = recentResult.data || [];
+    renderProfile();
+    renderHome();
+    renderQuarterFilters();
+    renderQuarters();
+    await saveCoreSnapshot();
+    $('#syncText').textContent = `Sincronizado · ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
+    if (announce) showStatus('Información actualizada.', 'success');
+  }
+
+  function renderProfile() {
+    const fallbackName = state.session?.user?.user_metadata?.full_name || state.session?.user?.email?.split('@')[0] || 'Usuario';
+    const name = state.profile?.nombre_completo || fallbackName;
+    const firstName = name.trim().split(/\s+/)[0];
+    const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    $('#firstName').textContent = `${firstName}.`;
+    $('#profileInitials').textContent = initials || 'AY';
+    $('#profileName').textContent = name;
+    $('#profileEmail').textContent = state.profile?.correo || state.session?.user?.email || 'Sin información';
+    $('#profileRole').textContent = state.profile?.rol ? state.profile.rol.replace('_', ' ') : 'Sin información';
+  }
+
+  async function fetchIrrigations(range, quarterId = null) {
+    let query = state.db.from('registros_riego').select('*').eq('activo', true).gte('fecha', range.start).lte('fecha', range.end).order('fecha', { ascending: true }).limit(2000);
+    if (quarterId) query = query.eq('cuartel_id', quarterId);
+    const result = await query;
+    if (result.error) throw result.error;
+    return result.data || [];
+  }
+
+  async function openDashboard(id) {
+    state.selectedQuarter = state.quarters.find(quarter => String(quarter.id) === String(id));
+    if (!state.selectedQuarter) return;
+    state.dashboardDays = '30';
+    $$('.period-tabs [data-days]').forEach(button => button.classList.toggle('active', button.dataset.days === '30'));
+    go('dashboard');
+    await loadQuarterDashboard();
+  }
+
+  async function loadQuarterDashboard() {
+    const quarter = state.selectedQuarter;
+    if (!quarter || !state.db) return;
+    const range = rangeFor(state.dashboardDays);
+    $('#dashboardTitle').textContent = `${quarter.codigo} · ${quarter.cultivo || 'Sin cultivo'}`;
+    $('#dashboardMeta').textContent = [quarter.variedad, quarter.portainjerto].filter(Boolean).join(' · ') || 'Variedad y portainjerto sin información';
+    $('#quarterDetails').innerHTML = [
+      ['Caseta', quarter.caseta], ['Equipo', quarter.equipo], ['Superficie', finite(quarter.superficie_ha) ? formatHa(quarter.superficie_ha) : null], ['Fenología', quarter.estado_fenologico], ['Sonda', state.probes.find(probe => String(probe.cuartel_id) === String(quarter.id))?.identificador]
+    ].map(([label, value]) => `<span>${label}: <b>${esc(value || 'Sin información')}</b></span>`).join('');
+    $('#dashboardRange').textContent = 'Consultando registros del periodo…';
+    $('#dashboardKpis').innerHTML = '<div class="empty-state compact"><strong>Cargando indicadores…</strong></div>';
+    try {
+      state.currentIrrigations = await fetchIrrigations(range, quarter.id);
+      renderQuarterDashboard(range, state.currentIrrigations);
+    } catch (error) {
+      console.error(error);
+      $('#dashboardRange').textContent = 'No fue posible cargar los registros.';
+      showStatus('Error al cargar el dashboard.', 'error');
+    }
+  }
+
+  function renderQuarterDashboard(range, rows) {
+    const quarter = state.selectedQuarter;
+    const eto = sum(rows, 'eto_mm');
+    const etc = sum(rows, 'etc_mm');
+    const rain = sum(rows, 'lluvia_efectiva_mm');
+    const waterValues = rows.map(row => recordMm(row, quarter)).filter(value => value !== null);
+    const water = waterValues.length ? waterValues.reduce((total, value) => total + value, 0) : null;
+    const plannedHours = sum(rows, 'horas_programadas');
+    const realHours = sum(rows, 'horas_reales');
+    const plannedVolume = sum(rows, 'volumen_calculado_m3');
+    const realVolumeValues = rows.map(row => numberOrNull(row.volumen_real_m3) ?? ((numberOrNull(row.caudal_real_m3_h) !== null && numberOrNull(row.horas_reales) !== null) ? Number(row.caudal_real_m3_h) * Number(row.horas_reales) : null)).filter(value => value !== null);
+    const realVolume = realVolumeValues.length ? realVolumeValues.reduce((total, value) => total + value, 0) : null;
+    const balance = water !== null && etc !== null ? water + (rain ?? 0) - etc : null;
+    const last = rows.length ? rows[rows.length - 1].fecha : null;
+    $('#dashboardRange').textContent = `${dateLabel(range.start)} al ${dateLabel(range.end)} · ${rows.length} registros utilizados`;
+    const metrics = [
+      ['ETo acumulada', eto, 'mm', ''], ['ETc acumulada', etc, 'mm', ''], ['Riego aplicado', water, 'mm', 'green'], ['Riego aplicado', realVolume ?? plannedVolume, 'm³', ''], ['Horas reales', realHours, 'h', ''], ['Lluvia efectiva', rain, 'mm', ''], ['Balance hídrico', balance, 'mm', balance !== null && Math.abs(balance) > 5 ? 'warn' : 'green'], ['Número de riegos', rows.length, '', ''], ['Último riego', last ? dateLabel(last) : null, '', '']
+    ];
+    $('#dashboardKpis').innerHTML = metrics.map(([label, value, unit, tone]) => `<article class="metric ${tone}"><span>${label}</span><strong>${typeof value === 'string' ? esc(value) : value === null ? '—' : `${fmt(value)} ${unit}`}</strong></article>`).join('');
+    renderDailyChart(rows);
+    renderExecution(plannedHours, realHours, plannedVolume, realVolume);
+  }
+
+  function renderDailyChart(rows) {
+    $('.chart-legend')?.remove();
+    if (!rows.length) {
+      $('#dashboardChart').innerHTML = '<div class="empty-state"><strong>Sin datos para este periodo</strong><span>No se estiman valores que no estén registrados.</span></div>';
+      $('#chartSummary').textContent = 'No hay registros disponibles para resumir.';
+      return;
+    }
+    const values = rows.flatMap(row => [numberOrNull(row.eto_mm), numberOrNull(row.etc_mm), recordMm(row), numberOrNull(row.lluvia_efectiva_mm)]).filter(value => value !== null);
+    const max = Math.max(...values, 1);
+    $('#dashboardChart').innerHTML = rows.map(row => `<div class="chart-day"><span>${esc(row.fecha.slice(5))}</span><i class="bar eto" title="ETo ${fmt(row.eto_mm)} mm" style="height:${(numberOrNull(row.eto_mm) || 0) / max * 92}%"></i><i class="bar etc" title="ETc ${fmt(row.etc_mm)} mm" style="height:${(numberOrNull(row.etc_mm) || 0) / max * 92}%"></i><i class="bar water" title="Riego ${fmt(recordMm(row))} mm" style="height:${(recordMm(row) || 0) / max * 92}%"></i><i class="bar rain" title="Lluvia ${fmt(row.lluvia_efectiva_mm)} mm" style="height:${(numberOrNull(row.lluvia_efectiva_mm) || 0) / max * 92}%"></i></div>`).join('');
+    $('#dashboardChart').insertAdjacentHTML('afterend', '<div class="chart-legend"><span><i style="background:#e2aa48"></i>ETo</span><span><i style="background:#c16c4d"></i>ETc</span><span><i style="background:#3d83b6"></i>Riego</span><span><i style="background:#76a9c7"></i>Lluvia</span></div>');
+    $('#chartSummary').textContent = `El gráfico contiene ${rows.length} registros y compara solamente ETo, ETc, riego y lluvia en milímetros.`;
+  }
+
+  function renderExecution(plannedHours, realHours, plannedVolume, realVolume) {
+    const pairs = [['Horas', plannedHours, realHours, 'h'], ['Volumen', plannedVolume, realVolume, 'm³']];
+    $('#executionChart').innerHTML = pairs.map(([label, planned, real, unit]) => {
+      const max = Math.max(planned || 0, real || 0, 1);
+      return `<div><b>${label}</b><div class="comparison-list"><div class="comparison-row"><span>Programado</span><div class="comparison-track"><i style="width:${(planned || 0) / max * 100}%"></i></div><b>${planned === null ? '—' : `${fmt(planned)} ${unit}`}</b></div><div class="comparison-row"><span>Real</span><div class="comparison-track"><i style="width:${(real || 0) / max * 100}%;background:#3d83b6"></i></div><b>${real === null ? '—' : `${fmt(real)} ${unit}`}</b></div></div></div>`;
+    }).join('');
+  }
+
+  function weightedMm(rows, getter) {
+    const perQuarter = new Map();
+    rows.forEach(record => {
+      const quarter = quarterFor(record);
+      const area = numberOrNull(quarter?.superficie_ha);
+      const value = getter(record, quarter);
+      if (area === null || area <= 0 || value === null) return;
+      const key = String(quarter.id);
+      const current = perQuarter.get(key) || { area, total: 0 };
+      current.total += value;
+      perQuarter.set(key, current);
+    });
+    if (!perQuarter.size) return null;
+    let weighted = 0;
+    let area = 0;
+    perQuarter.forEach(item => { weighted += item.total * item.area; area += item.area; });
+    return area ? weighted / area : null;
+  }
+
+  async function loadGeneralDashboard() {
+    if (!state.db) return;
+    const range = rangeFor(state.generalDays);
+    $('#generalKpis').innerHTML = '<div class="empty-state compact"><strong>Calculando resumen…</strong></div>';
+    try {
+      const rows = await fetchIrrigations(range);
+      renderGeneralDashboard(rows, range);
+    } catch (error) {
+      console.error(error);
+      $('#generalKpis').innerHTML = '<div class="empty-state"><strong>No fue posible cargar el resumen</strong><span>Revisa la conexión e inténtalo nuevamente.</span></div>';
+    }
+  }
+
+  function renderGeneralDashboard(rows, range) {
+    const known = state.quarters.filter(quarter => finite(quarter.superficie_ha));
+    const surface = known.reduce((total, quarter) => total + Number(quarter.superficie_ha), 0);
+    const eto = weightedMm(rows, record => numberOrNull(record.eto_mm));
+    const etc = weightedMm(rows, record => numberOrNull(record.etc_mm));
+    const water = weightedMm(rows, (record, quarter) => recordMm(record, quarter));
+    const rain = weightedMm(rows, record => numberOrNull(record.lluvia_efectiva_mm));
+    const difference = water !== null && etc !== null ? water + (rain ?? 0) - etc : null;
+    const quarterIds = new Set(rows.map(record => String(record.cuartel_id)));
+    const latest = new Map();
+    rows.forEach(record => latest.set(String(record.cuartel_id), record.fecha));
+    const withoutRecent = state.quarters.filter(quarter => !quarterIds.has(String(quarter.id)));
+    $('#generalKpis').innerHTML = [
+      ['Superficie total', known.length ? formatHa(surface) : '—', 'Base de cuarteles'], ['Cuarteles con registros', quarterIds.size, `de ${state.quarters.length}`], ['Riego acumulado', water === null ? '—' : `${fmt(water)} mm`, 'Promedio ponderado'], ['ETc acumulada', etc === null ? '—' : `${fmt(etc)} mm`, 'Promedio ponderado'], ['Diferencia aporte/demanda', difference === null ? '—' : `${fmt(difference)} mm`, 'No equivale a estrés'], ['Última sincronización', new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }), `${dateLabel(range.start)}–${dateLabel(range.end)}`]
+    ].map(([label, value, note], index) => `<article class="kpi ${index === 0 ? 'primary' : ''}"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join('');
+    const cropStats = statsByCrop();
+    const maxSurface = Math.max(...Object.values(cropStats).map(item => item.surface), 1);
+    $('#surfaceBars').innerHTML = Object.entries(cropStats).map(([key, item]) => `<div class="horizontal-row"><span>${cropInfo[key].name}</span><div class="track"><i style="width:${item.surface / maxSurface * 100}%;--bar:${cropInfo[key].accent}"></i></div><b>${item.surfaceCount ? fmt(item.surface, 2) : '—'}</b></div>`).join('') || '<div class="empty-state compact"><strong>Sin superficies registradas</strong></div>';
+    const waterValues = [['ETo', eto, '#e2aa48'], ['ETc', etc, '#c16c4d'], ['Riego', water, '#3d83b6'], ['Lluvia', rain, '#76a9c7']];
+    const maxWater = Math.max(...waterValues.map(item => item[1] || 0), 1);
+    $('#generalWaterBars').innerHTML = waterValues.map(([label, value, color]) => `<div class="summary-bar"><b>${value === null ? '—' : fmt(value)}</b><i style="height:${value === null ? 2 : value / maxWater * 110}px;--bar:${color}"></i><span>${label}</span></div>`).join('');
+    $('#generalSummary').textContent = `Resumen de ${rows.length} registros. Los milímetros son promedios acumulados ponderados por la superficie registrada de los cuarteles con datos.`;
+    $('#staleQuarters').innerHTML = withoutRecent.length ? withoutRecent.map(quarter => `<article class="review-item"><i aria-hidden="true"></i><div><b>${esc(quarter.codigo)} · ${esc(quarter.cultivo || 'Sin cultivo')}</b><span>Sin registros en el periodo seleccionado. Revisar si corresponde registrar.</span></div><button data-review-quarter="${esc(quarter.id)}" aria-label="Abrir ${esc(quarter.codigo)}">›</button></article>`).join('') : '<div class="empty-state compact"><strong>Todos los cuarteles tienen registros en el periodo</strong></div>';
+    $$('[data-review-quarter]').forEach(button => { button.onclick = () => openDashboard(button.dataset.reviewQuarter); });
+  }
+
+  function setFormStep(step) {
+    state.formStep = Math.max(1, Math.min(4, step));
+    $$('.form-step').forEach(section => section.classList.toggle('active', Number(section.dataset.step) === state.formStep));
+    $$('#irrigationStepper li').forEach((item, index) => {
+      item.classList.toggle('active', index + 1 === state.formStep);
+      item.classList.toggle('done', index + 1 < state.formStep);
+    });
+    $('#prevStep').hidden = state.formStep === 1;
+    $('#nextStep').hidden = state.formStep === 4;
+    $('#saveIrrigation').hidden = state.formStep !== 4;
+    if (state.formStep === 4) renderIrrigationReview();
+    $('#irrigationForm').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  function prepareIrrigationForm(quarterId = null) {
+    if (!$('#irrigationDate').value) $('#irrigationDate').value = todayIso();
+    if (quarterId) $('#irrigationQuarter').value = String(quarterId);
+    if (!$('#irrigationResponsible').value) $('#irrigationResponsible').value = state.profile?.nombre_completo || '';
+  }
+
+  function validateCurrentStep() {
+    if (state.formStep === 1) {
+      if (!$('#irrigationQuarter').value) return 'Selecciona un cuartel.';
+      if (!$('#irrigationDate').value) return 'Selecciona la fecha del riego.';
+    }
+    const active = $('.form-step.active');
+    const invalid = [...active.querySelectorAll('input,select,textarea')].find(field => !field.checkValidity());
+    if (invalid) {
+      invalid.focus();
+      return invalid.validationMessage || 'Revisa los campos del paso actual.';
+    }
+    return '';
+  }
+
+  function calculateEtc() {
+    const eto = numberOrNull($('#irrigationEto').value);
+    const kc = numberOrNull($('#irrigationKc').value);
+    if (eto !== null && kc !== null) $('#irrigationEtc').value = (eto * kc).toFixed(2);
+  }
+
+  function renderIrrigationReview() {
+    const quarter = state.quarters.find(item => String(item.id) === $('#irrigationQuarter').value);
+    const items = [
+      ['Cuartel', quarter ? `${quarter.codigo} · ${quarter.cultivo || 'Sin cultivo'}` : 'Sin información'], ['Fecha', dateLabel($('#irrigationDate').value)], ['ETo', numberOrNull($('#irrigationEto').value) === null ? 'Sin información' : `${fmt($('#irrigationEto').value)} mm`], ['ETc', numberOrNull($('#irrigationEtc').value) === null ? 'Sin información' : `${fmt($('#irrigationEtc').value)} mm`], ['Horas programadas', numberOrNull($('#irrigationHoursPlanned').value) === null ? 'Sin información' : `${fmt($('#irrigationHoursPlanned').value)} h`], ['Horas reales', numberOrNull($('#irrigationHoursReal').value) === null ? 'Sin información' : `${fmt($('#irrigationHoursReal').value)} h`]
+    ];
+    $('#irrigationReview').innerHTML = items.map(([label, value]) => `<div><span>${label}</span><b>${esc(value)}</b></div>`).join('');
+  }
+
+  function resetIrrigationForm() {
+    $('#irrigationForm').reset();
+    $('#irrigationDate').value = todayIso();
+    $('#irrigationResponsible').value = state.profile?.nombre_completo || '';
+    $('#formMessage').textContent = '';
+    $('#formMessage').className = 'form-message';
+    setFormStep(1);
+  }
+
+  async function saveIrrigation(event) {
+    event.preventDefault();
+    const message = $('#formMessage');
+    const error = validateCurrentStep();
+    if (error || !$('#irrigationConfirm').checked) {
+      message.textContent = error || 'Confirma los datos antes de guardar.';
+      message.className = 'form-message error';
+      return;
+    }
+    const quarter = state.quarters.find(item => String(item.id) === $('#irrigationQuarter').value);
+    if (!quarter?.organizacion_id) {
+      message.textContent = 'El cuartel no tiene una organización válida.';
+      message.className = 'form-message error';
+      return;
+    }
+    $('#saveIrrigation').disabled = true;
+    message.className = 'form-message';
+    const flow = numberOrNull($('#irrigationFlow').value);
+    const hoursReal = numberOrNull($('#irrigationHoursReal').value);
+    const calculatedVolume = flow !== null && hoursReal !== null ? flow * hoursReal : numberOrNull($('#irrigationVolumePlanned').value);
+    const payload = {
+      organizacion_id: quarter.organizacion_id,
+      cuartel_id: quarter.id,
+      fecha: $('#irrigationDate').value,
+      estado_fenologico: $('#irrigationPhenology').value.trim() || null,
+      eto_mm: numberOrNull($('#irrigationEto').value),
+      kc: numberOrNull($('#irrigationKc').value),
+      etc_mm: numberOrNull($('#irrigationEtc').value),
+      lluvia_efectiva_mm: numberOrNull($('#irrigationRain').value) ?? 0,
+      volumen_calculado_m3: calculatedVolume,
+      horas_programadas: numberOrNull($('#irrigationHoursPlanned').value),
+      horas_reales: hoursReal,
+      caudal_real_m3_h: flow,
+      presion_bar: numberOrNull($('#irrigationPressure').value),
+      estrategia: $('#irrigationStrategy').value || null,
+      responsable: $('#irrigationResponsible').value.trim() || null,
+      observaciones: $('#irrigationNotes').value.trim() || null,
+      creado_por: state.session.user.id,
+      actualizado_por: state.session.user.id
+    };
+    if (!navigator.onLine) {
+      message.textContent = 'Guardando de forma segura en este dispositivo…';
+      try {
+        const localId = globalThis.crypto?.randomUUID?.() || `offline-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        await putQueuedIrrigation({
+          local_id: localId,
+          user_id: state.session.user.id,
+          organization_id: quarter.organizacion_id,
+          quarter_code: quarter.codigo,
+          queued_at: new Date().toISOString(),
+          status: 'pending',
+          retries: 0,
+          payload
+        });
+        $('#saveIrrigation').disabled = false;
+        message.textContent = 'Registro guardado en el dispositivo. Se sincronizará automáticamente cuando vuelva internet.';
+        message.className = 'form-message success';
+        showStatus('Riego guardado sin conexión.', 'success', 5000);
+        await updateOfflineQueueState();
+        setTimeout(() => { resetIrrigationForm(); go('inicio'); }, 1100);
+      } catch (queueError) {
+        console.error(queueError);
+        $('#saveIrrigation').disabled = false;
+        message.textContent = 'Este dispositivo no pudo guardar el registro localmente. No cierres el formulario e intenta nuevamente.';
+        message.className = 'form-message error';
+      }
+      return;
+    }
+    message.textContent = 'Verificando duplicados…';
+    const duplicate = await state.db.from('registros_riego').select('id').eq('cuartel_id', quarter.id).eq('fecha', $('#irrigationDate').value).eq('activo', true).limit(1);
+    if (duplicate.error) {
+      message.textContent = 'No fue posible verificar el registro. Intenta nuevamente.';
+      message.className = 'form-message error';
+      $('#saveIrrigation').disabled = false;
+      return;
+    }
+    if (duplicate.data?.length) {
+      message.textContent = 'Ya existe un registro activo para este cuartel y fecha. Ábrelo desde el dashboard antes de crear otro.';
+      message.className = 'form-message error';
+      $('#saveIrrigation').disabled = false;
+      return;
+    }
+    message.textContent = 'Guardando en el servidor…';
+    const result = await state.db.from('registros_riego').insert(payload).select('id').single();
+    $('#saveIrrigation').disabled = false;
+    if (result.error) {
+      console.error(result.error);
+      message.textContent = 'El servidor rechazó el registro. Revisa tus permisos y vuelve a intentar.';
+      message.className = 'form-message error';
+      return;
+    }
+    message.textContent = 'Registro guardado y confirmado por el servidor.';
+    message.className = 'form-message success';
+    showStatus('Riego guardado correctamente.', 'success');
+    await refreshCoreData(false);
+    const savedQuarter = quarter.id;
+    setTimeout(() => { resetIrrigationForm(); openDashboard(savedQuarter); }, 900);
+  }
+
+  async function loadTechnical() {
+    if (state.technicalLoaded || !state.db) return;
+    const result = await state.db.from('datos_tecnicos').select('*,fuentes_tecnicas(*)').order('cultivo').limit(500);
+    state.technicalLoaded = true;
+    if (result.error) {
+      console.error(result.error);
+      $('#technicalContent').innerHTML = '<div class="empty-state"><strong>No fue posible cargar las fuentes</strong><span>La información técnica no se reemplazará con datos estimados.</span></div>';
+      return;
+    }
+    state.technical = result.data || [];
+    renderTechnical();
+  }
+
+  function renderTechnical() {
+    const term = normal($('#technicalSearch').value);
+    const rows = state.technical.filter(item => !term || normal([item.cultivo, item.tema, item.valor_texto, item.fuentes_tecnicas?.documento, item.fuentes_tecnicas?.institucion].join(' ')).includes(term));
+    $('#technicalContent').innerHTML = rows.length ? rows.map(item => {
+      const source = item.fuentes_tecnicas;
+      const sourceText = source ? [source.documento, source.institucion, source.ano, source.pagina_capitulo].filter(Boolean).join(' · ') : 'Fuente sin información';
+      return `<article class="technical-card"><span class="eyebrow">${esc(item.cultivo)} · ${esc(item.tema)}</span><h2>${esc(item.especie_tipo || item.tema)}</h2><p>${esc(item.valor_texto)}</p>${item.limitaciones ? `<p><b>Limitaciones:</b> ${esc(item.limitaciones)}</p>` : ''}<div class="technical-source"><b>Fuente:</b> ${esc(sourceText)}</div><div class="technical-actions"><button data-copy-technical="${esc(item.id)}">Copiar</button><button data-read-technical="${esc(item.id)}">Leer</button></div></article>`;
+    }).join('') : '<div class="empty-state"><strong>Sin información técnica</strong><span>No hay datos respaldados que coincidan con la búsqueda.</span></div>';
+  }
+
+  function exportCsv() {
+    const rows = filteredQuarters();
+    const headers = ['Código', 'Cultivo', 'Variedad', 'Caseta', 'Equipo', 'Superficie ha', 'Sonda', 'Estado', 'Última actualización'];
+    const probeIds = new Set(state.probes.map(probe => String(probe.cuartel_id)));
+    const csvRows = rows.map(quarter => [quarter.codigo, quarter.cultivo, quarter.variedad, quarter.caseta, quarter.equipo, quarter.superficie_ha, probeIds.has(String(quarter.id)) ? 'Sí' : 'No', quarter.estado, quarter.actualizado_en]);
+    const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const csv = '\ufeff' + [headers, ...csvRows].map(row => row.map(quote).join(';')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cuarteles-yoye-${todayIso()}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus(`${rows.length} cuarteles exportados.`, 'success');
+  }
+
+  function handleTechnicalAction(event) {
+    const copyButton = event.target.closest('[data-copy-technical]');
+    const readButton = event.target.closest('[data-read-technical]');
+    const id = copyButton?.dataset.copyTechnical || readButton?.dataset.readTechnical;
+    if (!id) return;
+    const item = state.technical.find(row => String(row.id) === String(id));
+    if (!item) return;
+    if (copyButton) navigator.clipboard?.writeText(item.valor_texto).then(() => showStatus('Contenido técnico copiado.', 'success'));
+    if (readButton) {
+      speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(item.valor_texto);
+      utterance.lang = 'es-CL';
+      speechSynthesis.speak(utterance);
+    }
+  }
+
+  function bindEvents() {
+    document.addEventListener('click', event => {
+      const nav = event.target.closest('[data-go]');
+      if (nav) { event.preventDefault(); go(nav.dataset.go); }
+      handleTechnicalAction(event);
+    });
+    addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); });
+    addEventListener('offline', () => { setConnection(false); updateOfflineQueueState(); });
+    $('#connectionStatus').onclick = () => showStatus(navigator.onLine ? 'Conexión activa. Los registros nuevos se guardan en Supabase y se sincroniza la cola local.' : 'Sin conexión. Puedes registrar riegos; quedarán guardados en este dispositivo hasta recuperar señal.');
+    ['#quarterSearch', '#filterCrop', '#filterHouse', '#filterEquipment', '#filterProbe', '#quarterSort'].forEach(selector => $(selector).addEventListener(selector === '#quarterSearch' ? 'input' : 'change', renderQuarters));
+    $('#refreshQuarters').onclick = () => refreshCoreData(true);
+    $('#exportCsv').onclick = exportCsv;
+    $('#printQuarters').onclick = () => window.print();
+    $$('.period-tabs [data-days]').forEach(button => { button.onclick = async () => { state.dashboardDays = button.dataset.days; $$('.period-tabs [data-days]').forEach(item => item.classList.toggle('active', item === button)); await loadQuarterDashboard(); }; });
+    $$('#generalPeriods [data-general-days]').forEach(button => { button.onclick = () => { state.generalDays = button.dataset.generalDays; $$('#generalPeriods button').forEach(item => item.classList.toggle('active', item === button)); loadGeneralDashboard(); }; });
+    $('#irrigateSelected').onclick = () => { const id = state.selectedQuarter?.id; go('riego'); prepareIrrigationForm(id); };
+    $('#nextStep').onclick = () => { const error = validateCurrentStep(); if (error) { $('#formMessage').textContent = error; $('#formMessage').className = 'form-message error'; return; } $('#formMessage').textContent = ''; setFormStep(state.formStep + 1); };
+    $('#prevStep').onclick = () => setFormStep(state.formStep - 1);
+    $('#cancelIrrigation').onclick = () => { resetIrrigationForm(); go('inicio'); };
+    $('#irrigationForm').onsubmit = saveIrrigation;
+    $('#syncOfflineQueue').onclick = () => syncPendingIrrigations(true);
+    $('#irrigationEto').addEventListener('input', calculateEtc);
+    $('#irrigationKc').addEventListener('input', calculateEtc);
+    $('#technicalSearch').addEventListener('input', renderTechnical);
+    $$('.operation-card').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
+    $('#moreButton').onclick = () => $('#moreDialog').showModal();
+    $('#profileButton').onclick = () => $('#profileDialog').showModal();
+    $('#openProfile').onclick = () => { $('#moreDialog').close(); $('#profileDialog').showModal(); };
+    $$('dialog .dialog-close').forEach(button => { button.onclick = () => button.closest('dialog').close(); });
+    $('#signOut').onclick = async () => { await state.db?.auth.signOut(); location.reload(); };
+    $('#passwordReset').onclick = async () => {
+      const email = state.profile?.correo || state.session?.user?.email;
+      if (!email) return;
+      const result = await state.db.auth.resetPasswordForEmail(email, { redirectTo: new URL('../', location.href).href });
+      $('#profileMessage').textContent = result.error ? 'No fue posible enviar el correo.' : 'Se envió un enlace de recuperación al correo registrado.';
+    };
+    addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      state.installPrompt = event;
+      $('#installApp').hidden = false;
+    });
+    $('#installApp').onclick = async () => {
+      if (!state.installPrompt) {
+        $('#moreDialog').close();
+        showStatus('En iPhone: abre Compartir y elige “Agregar a pantalla de inicio”. En PC: usa Instalar en la barra del navegador.', '', 7000);
+        return;
+      }
+      state.installPrompt.prompt();
+      await state.installPrompt.userChoice;
+      state.installPrompt = null;
+      $('#installApp').hidden = true;
+    };
+  }
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try { await navigator.serviceWorker.register('sw.js', { scope: './' }); }
+    catch (error) { console.warn('No se pudo registrar el modo instalable', error); }
+  }
+
+  function init() {
+    bindEvents();
+    setConnection(navigator.onLine);
+    $('#greeting').textContent = greeting();
+    $('#today').textContent = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    $('#irrigationDate').value = todayIso();
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (!installed) $('#installApp').hidden = false;
+    registerServiceWorker();
+    updateOfflineQueueState();
+    addEventListener('yoye-auth-ready', async event => {
+      state.db = event.detail.client;
+      state.session = event.detail.session;
+      if (!state.db || !state.session) return;
+      await restoreCoreSnapshot();
+      if (navigator.onLine) await refreshCoreData(false);
+      await updateOfflineQueueState();
+      await syncPendingIrrigations(false);
+      const requested = location.hash.slice(1);
+      go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+    });
+  }
+
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
+})();

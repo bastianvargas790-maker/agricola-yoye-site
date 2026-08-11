@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es" class="auth-pending">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173f31">
+  <meta name="description" content="Aplicación privada de gestión técnica y riego de Agrícola Yoye">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Yoye">
+  <title>Agrícola Yoye · Gestión móvil</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../assets/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../assets/private-app.css?v=20260811-1">
+  <link rel="stylesheet" href="propuesta.css?v=20260811-1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
+  <script defer src="../assets/shared-auth.js?v=20260811-1"></script>
+  <script defer src="propuesta.js?v=20260811-1"></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <div id="appStatus" class="app-status" role="status" aria-live="polite" hidden></div>
+
+  <header class="app-header">
+    <a class="brand" href="#inicio" data-go="inicio" aria-label="Ir al inicio"><img src="../assets/yoye-logo.svg" alt="Agrícola Yoye"></a>
+    <div class="header-title"><small>La Rinconada de Puangue</small><strong id="viewTitle">Inicio</strong></div>
+    <button class="status-pill" id="connectionStatus" type="button" aria-label="Estado de conexión"><i></i><span>En línea</span></button>
+    <button class="icon-button" id="profileButton" type="button" aria-label="Abrir perfil"><span id="profileInitials" aria-hidden="true">BV</span></button>
+  </header>
+
+  <main id="contenido" class="app-main">
+    <section class="view active" id="inicio" data-title="Inicio">
+      <div class="hero">
+        <div><span class="eyebrow">Aplicación móvil · Versión candidata</span><h1><span id="greeting">Bienvenido</span>,<br><em id="firstName">Bastian.</em></h1><p id="today"></p></div>
+        <span class="sync-state"><span aria-hidden="true">✓</span> <span id="syncText">Conectando con la base…</span></span>
+      </div>
+      <div class="kpi-grid" id="homeKpis" aria-label="Indicadores generales">
+        <article class="kpi primary skeleton"><span>Superficie registrada</span><strong>—</strong><small>Base de cuarteles</small></article>
+        <article class="kpi skeleton"><span>Cuarteles</span><strong>—</strong><small>Activos</small></article>
+        <article class="kpi skeleton"><span>Cultivos</span><strong>—</strong><small>Registrados</small></article>
+        <article class="kpi skeleton"><span>Sondas</span><strong>—</strong><small>Configuradas</small></article>
+      </div>
+
+      <div class="section-heading"><div><span class="eyebrow">Acciones</span><h2>¿Qué necesitas hacer?</h2></div></div>
+      <div class="quick-actions">
+        <button data-go="riego"><span aria-hidden="true">＋</span><b>Registrar riego</b><small>Formulario guiado</small></button>
+        <button data-go="cuarteles"><span aria-hidden="true">▦</span><b>Ver cuarteles</b><small>Buscar y filtrar</small></button>
+        <button data-go="paneles"><span aria-hidden="true">◫</span><b>Paneles operacionales</b><small>Ácido, aforo y sondas</small></button>
+        <button data-go="cultivos"><span aria-hidden="true">♧</span><b>Ver cultivos</b><small>Fichas técnicas</small></button>
+      </div>
+
+      <div class="section-heading"><div><span class="eyebrow">Atención</span><h2>Estado de la información</h2></div><button class="text-button" data-go="general">Ver resumen ›</button></div>
+      <div class="alert-list" id="homeAlerts"><div class="empty-state compact"><strong>Revisando registros…</strong><span>Solo se mostrarán alertas respaldadas por datos.</span></div></div>
+
+      <div class="section-heading"><div><span class="eyebrow">Campo</span><h2>Cultivos</h2></div><button class="text-button" data-go="cultivos">Ver todos ›</button></div>
+      <div class="crop-strip" id="homeCrops"></div>
+    </section>
+
+    <section class="view" id="cultivos" data-title="Cultivos">
+      <div class="page-heading"><span class="eyebrow">Fichas técnicas</span><h1>Los cultivos del campo</h1><p>Fotografías, variedades, superficie y contenido técnico desde una sola base.</p></div>
+      <div class="crop-list" id="cropList"></div>
+    </section>
+
+    <section class="view" id="cuarteles" data-title="Cuarteles">
+      <div class="page-heading"><span class="eyebrow">Base compartida</span><h1>Cuarteles</h1><p>Toca una tarjeta para abrir su dashboard individual.</p></div>
+      <div class="toolbar-card">
+        <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Buscar cuartel</span><input id="quarterSearch" type="search" placeholder="Buscar código, cultivo o variedad"></label>
+        <div class="filter-grid">
+          <label>Cultivo<select id="filterCrop"><option value="">Todos</option></select></label>
+          <label>Caseta<select id="filterHouse"><option value="">Todas</option></select></label>
+          <label>Equipo<select id="filterEquipment"><option value="">Todos</option></select></label>
+          <label>Sonda<select id="filterProbe"><option value="">Todas</option><option value="yes">Con sonda</option><option value="no">Sin sonda</option></select></label>
+        </div>
+        <div class="toolbar-actions">
+          <label class="sort-control">Ordenar<select id="quarterSort"><option value="code">Código</option><option value="crop">Cultivo</option><option value="surface-desc">Mayor superficie</option><option value="updated">Actualización</option></select></label>
+          <button class="secondary-button" id="refreshQuarters" type="button">↻ Actualizar</button>
+          <details class="export-menu"><summary>Exportar</summary><button id="exportCsv" type="button">CSV</button><button id="printQuarters" type="button">PDF / Imprimir</button></details>
+        </div>
+      </div>
+      <p class="result-count" id="quarterCount" aria-live="polite"></p>
+      <div class="quarter-list" id="quarterList"><div class="empty-state"><strong>Cargando cuarteles…</strong><span>Consultando la base compartida.</span></div></div>
+    </section>
+
+    <section class="view" id="general" data-title="Resumen del campo">
+      <div class="page-heading"><span class="eyebrow">Dashboard general</span><h1>Estado del campo</h1><p>Indicadores resumidos de la temporada y calidad de los registros.</p></div>
+      <div class="period-tabs" id="generalPeriods" aria-label="Periodo del dashboard general"><button data-general-days="30">30 días</button><button class="active" data-general-days="season">Temporada</button></div>
+      <div class="kpi-grid wide" id="generalKpis"></div>
+      <div class="dashboard-grid">
+        <article class="panel"><div class="panel-title"><div><span class="eyebrow">Composición</span><h2>Superficie por cultivo</h2></div><span class="unit">ha</span></div><div id="surfaceBars" class="horizontal-bars"></div></article>
+        <article class="panel"><div class="panel-title"><div><span class="eyebrow">Demanda y aporte</span><h2>Acumulados del periodo</h2></div><span class="unit">mm</span></div><div id="generalWaterBars" class="summary-bars"></div><p class="chart-summary" id="generalSummary"></p></article>
+      </div>
+      <article class="panel"><div class="panel-title"><div><span class="eyebrow">Seguimiento</span><h2>Cuarteles que requieren revisión</h2></div></div><div id="staleQuarters" class="review-list"></div></article>
+    </section>
+
+    <section class="view" id="dashboard" data-title="Dashboard del cuartel">
+      <div class="quarter-hero"><button class="back-button" data-go="cuarteles" aria-label="Volver a cuarteles">‹</button><div><span class="eyebrow">Dashboard individual</span><h1 id="dashboardTitle">Selecciona un cuartel</h1><p id="dashboardMeta">Abre un cuartel desde la base compartida.</p></div></div>
+      <div class="detail-chips" id="quarterDetails"></div>
+      <div class="period-tabs" aria-label="Periodo"><button data-days="7">7 días</button><button class="active" data-days="30">30 días</button><button data-days="month">Mes</button><button data-days="season">Temporada</button></div>
+      <p class="data-note" id="dashboardRange">Los indicadores se calculan únicamente con registros disponibles.</p>
+      <div class="metric-scroll" id="dashboardKpis"></div>
+      <div class="dashboard-grid">
+        <article class="panel chart-panel"><div class="panel-title"><div><span class="eyebrow">Demanda y aporte</span><h2>Balance en milímetros</h2></div><span class="unit">mm</span></div><div class="chart" id="dashboardChart"><div class="empty-state"><strong>Sin cuartel seleccionado</strong><span>Los gráficos nunca comparan horas con milímetros.</span></div></div><p class="chart-summary" id="chartSummary">Alternativa textual del gráfico disponible aquí.</p></article>
+        <article class="panel"><div class="panel-title"><div><span class="eyebrow">Ejecución</span><h2>Programado y real</h2></div></div><div id="executionChart" class="comparison-list"></div></article>
+      </div>
+      <button class="primary-button full" id="irrigateSelected" type="button">＋ Registrar riego en este cuartel</button>
+    </section>
+
+    <section class="view" id="riego" data-title="Registrar riego">
+      <div class="page-heading"><span class="eyebrow">Registro móvil</span><h1>Nuevo riego</h1><p>Completa solo los datos medidos o programados. Los campos opcionales pueden quedar vacíos.</p></div>
+      <div class="offline-queue" id="offlineQueueState" role="status" aria-live="polite" hidden><span aria-hidden="true">↻</span><div><b id="offlineQueueTitle">Registros pendientes</b><small id="offlineQueueDetail">Se sincronizarán al recuperar conexión.</small></div><button id="syncOfflineQueue" type="button">Sincronizar</button></div>
+      <ol class="stepper" id="irrigationStepper" aria-label="Progreso del formulario"><li class="active"><span>1</span>Identificación</li><li><span>2</span>Demanda</li><li><span>3</span>Ejecución</li><li><span>4</span>Confirmar</li></ol>
+      <form id="irrigationForm" novalidate>
+        <section class="form-step active" data-step="1">
+          <h2>Identificación</h2>
+          <div class="form-grid"><label>Cuartel <select id="irrigationQuarter" required><option value="">Selecciona un cuartel</option></select></label><label>Fecha <input id="irrigationDate" type="date" required></label><label class="span-2">Estado fenológico <input id="irrigationPhenology" type="text" maxlength="120" placeholder="Opcional"></label></div>
+        </section>
+        <section class="form-step" data-step="2">
+          <h2>Demanda y programación</h2>
+          <div class="form-grid"><label>ETo <span class="input-unit"><input id="irrigationEto" type="number" min="0" step="0.01" inputmode="decimal"><b>mm</b></span></label><label>Kc <input id="irrigationKc" type="number" min="0" max="3" step="0.01" inputmode="decimal"></label><label>ETc <span class="input-unit"><input id="irrigationEtc" type="number" min="0" step="0.01" inputmode="decimal"><b>mm</b></span></label><label>Lluvia efectiva <span class="input-unit"><input id="irrigationRain" type="number" min="0" step="0.01" inputmode="decimal"><b>mm</b></span></label><label>Volumen programado <span class="input-unit"><input id="irrigationVolumePlanned" type="number" min="0" step="0.1" inputmode="decimal"><b>m³</b></span></label><label>Horas programadas <span class="input-unit"><input id="irrigationHoursPlanned" type="number" min="0" step="0.1" inputmode="decimal"><b>h</b></span></label></div>
+          <p class="field-help">ETc se calcula automáticamente como ETo × Kc cuando ambos valores están disponibles.</p>
+        </section>
+        <section class="form-step" data-step="3">
+          <h2>Ejecución</h2>
+          <div class="form-grid"><label>Horas reales <span class="input-unit"><input id="irrigationHoursReal" type="number" min="0" step="0.1" inputmode="decimal"><b>h</b></span></label><label>Caudal real <span class="input-unit"><input id="irrigationFlow" type="number" min="0" step="0.1" inputmode="decimal"><b>m³/h</b></span></label><label>Presión <span class="input-unit"><input id="irrigationPressure" type="number" min="0" step="0.1" inputmode="decimal"><b>bar</b></span></label><label>Estrategia <select id="irrigationStrategy"><option value="">Sin información</option><option>Reposición completa</option><option>Riego deficitario controlado</option><option>Mantención</option><option>Otro</option></select></label></div>
+        </section>
+        <section class="form-step" data-step="4">
+          <h2>Revisar y guardar</h2>
+          <div id="irrigationReview" class="review-card"></div>
+          <label>Responsable <input id="irrigationResponsible" type="text" maxlength="120"></label>
+          <label>Observaciones <textarea id="irrigationNotes" rows="4" maxlength="800" placeholder="Opcional"></textarea></label>
+          <label class="confirmation"><input id="irrigationConfirm" type="checkbox" required><span>Confirmo que los datos ingresados corresponden al registro realizado.</span></label>
+        </section>
+        <div class="form-actions"><button class="secondary-button" id="cancelIrrigation" type="button">Cancelar</button><button class="secondary-button" id="prevStep" type="button" hidden>Anterior</button><button class="primary-button" id="nextStep" type="button">Continuar</button><button class="primary-button" id="saveIrrigation" type="submit" hidden>Guardar registro</button></div>
+        <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="view" id="tecnico" data-title="Información técnica">
+      <div class="page-heading"><span class="eyebrow">Biblioteca técnica</span><h1>Información respaldada</h1><p>Datos técnicos y fuentes registradas en la base. Si no hay respaldo, no se muestra un rango.</p></div>
+      <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Buscar contenido técnico</span><input id="technicalSearch" type="search" placeholder="Buscar cultivo, tema o documento"></label>
+      <div id="technicalContent" class="technical-list"><div class="empty-state"><strong>Cargando fuentes…</strong><span>Consultando información técnica verificada.</span></div></div>
+    </section>
+
+    <section class="view" id="paneles" data-title="Paneles operacionales">
+      <div class="page-heading"><span class="eyebrow">Control en una sola pantalla</span><h1>Paneles operacionales</h1><p>Visualiza únicamente los dashboards de trabajo. Las bases y hojas auxiliares permanecen fuera de esta vista.</p></div>
+      <div class="operations-grid" role="list">
+        <button class="operation-card acid" data-panel="acid" role="listitem"><span class="operation-icon" aria-hidden="true">◌</span><span><small>Aplicaciones</small><b>Ácido peracético</b><em>Aplicado, pendiente y consumo</em></span><i>›</i></button>
+        <button class="operation-card descole" data-panel="descole" role="listitem"><span class="operation-icon" aria-hidden="true">⌁</span><span><small>Mantención</small><b>Descoles</b><em>Avance y estado por sector</em></span><i>›</i></button>
+        <button class="operation-card aforo" data-panel="aforo" role="listitem"><span class="operation-icon" aria-hidden="true">◫</span><span><small>Uniformidad</small><b>Aforo Rinconada</b><em>CU, presión y sectores críticos</em></span><i>›</i></button>
+        <button class="operation-card probes" data-panel="probes" role="listitem"><span class="operation-icon" aria-hidden="true">≈</span><span><small>Monitoreo del suelo</small><b>Sondas Grafana</b><em>Humedad, temperatura y C.E.</em></span><i>›</i></button>
+      </div>
+      <article class="panel-viewer" id="panelViewer" aria-live="polite">
+        <header><div><span class="eyebrow" id="panelEyebrow">Panel integrado</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige Ácido, Descoles, Aforo o Sondas para proyectarlo aquí.</p></div><a class="secondary-button" id="openExternalPanel" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir en pantalla completa ↗</a></header>
+        <div class="panel-frame-wrap" id="panelFrameWrap"><div class="empty-state"><strong>Paneles listos para revisar</strong><span>En celular se adaptan al ancho disponible; en escritorio aprovechan una vista amplia.</span></div></div>
+        <p class="embed-note" id="panelNote">Los accesos conservan la autenticación de Google o Grafana. La aplicación no almacena contraseñas.</p>
+      </article>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button class="active" data-go="inicio"><span aria-hidden="true">⌂</span><b>Inicio</b></button>
+    <button data-go="cuarteles"><span aria-hidden="true">▦</span><b>Cuarteles</b></button>
+    <button class="nav-primary" data-go="riego"><span aria-hidden="true">＋</span><b>Riego</b></button>
+    <button data-go="general"><span aria-hidden="true">⌁</span><b>Dashboard</b></button>
+    <button id="moreButton" type="button"><span aria-hidden="true">•••</span><b>Más</b></button>
+  </nav>
+
+  <dialog id="moreDialog" class="sheet-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Navegación</span><h2>Más opciones</h2><div class="sheet-grid"><button data-go="paneles">◫ <span><b>Paneles</b><small>Ácido, aforo y sondas</small></span></button><button data-go="cultivos">♧ <span><b>Cultivos</b><small>Fichas técnicas</small></span></button><button data-go="tecnico">≡ <span><b>Biblioteca</b><small>Fuentes técnicas</small></span></button><button id="installApp" hidden>↓ <span><b>Instalar aplicación</b><small>Agregar al dispositivo</small></span></button><button id="openProfile">◎ <span><b>Mi perfil</b><small id="moreRole">Cuenta y permisos</small></span></button></div></dialog>
+
+  <dialog id="profileDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Mi perfil</span><h2 id="profileName">Bastian Vargas</h2><dl class="profile-data"><div><dt>Correo</dt><dd id="profileEmail">—</dd></div><div><dt>Permisos</dt><dd id="profileRole">—</dd></div></dl><div class="profile-options"><button id="passwordReset" type="button">Cambiar contraseña <span>›</span></button><button id="signOut" type="button">Cerrar sesión <span>›</span></button></div><p id="profileMessage" role="status"></p></dialog>
+</body>
+</html>

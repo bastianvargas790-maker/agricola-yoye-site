@@ -1,0 +1,53 @@
+const CACHE = 'yoye-mobile-v6';
+const SHELL = [
+  './',
+  './index.html',
+  './propuesta.css?v=20260811-1',
+  './propuesta.js?v=20260811-1',
+  './manifest.webmanifest',
+  '../assets/private-app.css?v=20260811-1',
+  '../assets/shared-auth.js?v=20260811-1',
+  '../assets/yoye-logo.svg',
+  '../assets/icons/favicon.svg',
+  '../assets/icons/apple-touch-icon.png',
+  '../assets/icons/pwa-192.png',
+  '../assets/icons/pwa-512.png',
+  '../assets/icons/maskable-512.png',
+  '../assets/img/portada/cerezo.webp',
+  '../assets/img/portada/nogal.webp',
+  '../assets/img/portada/ciruelo.webp',
+  '../assets/img/portada/naranjo.webp',
+  '../assets/img/portada/duraznero.webp',
+  '../assets/img/portada/nectarino.webp'
+];
+const OPTIONAL_VENDOR = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js'];
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(async cache => {
+    await cache.addAll(SHELL);
+    await Promise.allSettled(OPTIONAL_VENDOR.map(url => cache.add(url)));
+  }).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.hostname.includes('supabase.co') || url.pathname.includes('/auth/')) return;
+  if (url.origin !== self.location.origin && url.hostname !== 'cdn.jsdelivr.net') return;
+  if (event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request).then(response => {
+      const copy = response.clone();
+      caches.open(CACHE).then(cache => cache.put(event.request, copy));
+      return response;
+    }).catch(() => caches.match('./index.html')));
+    return;
+  }
+  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+    const copy = response.clone();
+    caches.open(CACHE).then(cache => cache.put(event.request, copy));
+    return response;
+  })));
+});
