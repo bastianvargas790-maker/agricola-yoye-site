@@ -411,10 +411,10 @@
           const evaluated = rows.map(row => ({ row, cu: numberOrNull(field(row, ['CU'])) })).filter(item => finite(item.cu));
           const values = evaluated.map(item => item.cu);
           const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null;
-          const accepted = evaluated.filter(item => {
-            const classification = normal(field(item.row, ['Clasificacion']));
-            return classification ? !/bajo|critico|deficiente/.test(classification) : item.cu >= 80;
-          }).length;
+          // El dashboard maestro define "en rango aceptable" exclusivamente
+          // como CU >= 80 %. No inferirlo desde el texto de Clasificacion:
+          // categorías como "Medio" también pueden corresponder a CU < 80 %.
+          const accepted = evaluated.filter(item => item.cu >= 80).length;
           const best = evaluated.reduce((winner, item) => !winner || item.cu > winner.cu ? item : winner, null);
           const worst = evaluated.reduce((loser, item) => !loser || item.cu < loser.cu ? item : loser, null);
           return [
