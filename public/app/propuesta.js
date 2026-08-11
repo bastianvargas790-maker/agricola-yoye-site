@@ -353,9 +353,11 @@
     await Promise.allSettled(keys.map(async key => {
       try { await fetchOperationalPanel(key); }
       catch (error) {
-        state.operational[key] ||= { rows: [], updatedAt: null };
+        const snapshot = globalThis.YOYE_PANEL_SNAPSHOT?.[key];
+        if (Array.isArray(snapshot) && snapshot.length) state.operational[key] = { rows: snapshot, updatedAt: globalThis.YOYE_PANEL_SNAPSHOT.updatedAt, cached: true, error: null };
+        else state.operational[key] ||= { rows: [], updatedAt: null };
         state.operational[key].cached = Boolean(state.operational[key].rows?.length);
-        state.operational[key].error = error.message;
+        state.operational[key].error = state.operational[key].cached ? null : error.message;
       }
     }));
     renderHome();
