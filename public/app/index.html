@@ -19,7 +19,7 @@
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-9"></script>
-  <script defer src="propuesta.js?v=20260811-13"></script>
+  <script defer src="propuesta.js?v=20260811-14"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -35,7 +35,7 @@
   <main id="contenido" class="app-main">
     <section class="view active" id="inicio" data-title="Inicio">
       <div class="hero">
-        <div><span class="eyebrow">Aplicación móvil · Versión aprobada</span><h1><span id="greeting">Bienvenido</span>,<br><em id="firstName">equipo Yoye.</em></h1><p id="today"></p></div>
+        <div class="user-welcome"><h1><span id="greeting">Buenas tardes</span>, <em id="profileDisplayName">Bastián Vargas</em>.</h1><p id="profileJobTitle">Jefe de riego</p></div>
         <span class="sync-state"><span aria-hidden="true">✓</span> <span id="syncText">Conectando con la base…</span></span>
       </div>
       <div class="kpi-grid home-operational-kpis" id="homeKpis" aria-label="Indicadores generales">
@@ -173,6 +173,6 @@
 
   <dialog id="moreDialog" class="sheet-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Navegación</span><h2>Más opciones</h2><div class="sheet-grid"><button data-go="paneles">◫ <span><b>Paneles</b><small>Ácido, aforo y sondas</small></span></button><button data-go="cultivos">♧ <span><b>Cultivos</b><small>Fichas técnicas</small></span></button><button data-go="tecnico">≡ <span><b>Biblioteca</b><small>Fuentes técnicas</small></span></button><button id="installApp" hidden>↓ <span><b>Instalar aplicación</b><small>Agregar al dispositivo</small></span></button><button id="openProfile">◎ <span><b>Mi perfil</b><small id="moreRole">Cuenta y permisos</small></span></button></div></dialog>
 
-  <dialog id="profileDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Mi perfil</span><h2 id="profileName">Bastian Vargas</h2><dl class="profile-data"><div><dt>Correo</dt><dd id="profileEmail">—</dd></div><div><dt>Permisos</dt><dd id="profileRole">—</dd></div></dl><div class="profile-options"><button id="passwordReset" type="button">Cambiar contraseña <span>›</span></button><button id="signOut" type="button">Cerrar sesión <span>›</span></button></div><p id="profileMessage" role="status"></p></dialog>
+  <dialog id="profileDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Mi perfil</span><h2 id="profileName">Bastián Vargas</h2><dl class="profile-data"><div><dt>Cargo</dt><dd id="profileJob">Jefe de riego</dd></div><div><dt>Correo</dt><dd id="profileEmail">—</dd></div><div><dt>Permisos</dt><dd id="profileRole">—</dd></div></dl><div class="profile-options"><button id="passwordReset" type="button">Cambiar contraseña <span>›</span></button><button id="signOut" type="button">Cerrar sesión <span>›</span></button></div><p id="profileMessage" role="status"></p></dialog>
 </body>
 </html>

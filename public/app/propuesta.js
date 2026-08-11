@@ -666,12 +666,16 @@
 
   function renderProfile() {
     const fallbackName = state.session?.user?.user_metadata?.full_name || state.session?.user?.email?.split('@')[0] || 'Usuario';
-    const name = state.profile?.nombre_completo || fallbackName;
-    const firstName = name.trim().split(/\s+/)[0];
+    let name = state.profile?.nombre_completo || fallbackName;
+    if (/^bastian(?:vargas790|\s+vargas)?$/i.test(name.trim())) name = 'Bastián Vargas';
+    const profileCargo = state.profile?.cargo || state.session?.user?.user_metadata?.cargo;
+    const cargo = profileCargo || (/^Bastián Vargas$/i.test(name.trim()) ? 'Jefe de riego' : 'Cargo no registrado');
     const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-    $('#firstName').textContent = `${firstName}.`;
+    $('#profileDisplayName').textContent = name;
+    $('#profileJobTitle').textContent = cargo;
     $('#profileInitials').textContent = initials || 'AY';
     $('#profileName').textContent = name;
+    $('#profileJob').textContent = cargo;
     $('#profileEmail').textContent = state.profile?.correo || state.session?.user?.email || 'Sin información';
     $('#profileRole').textContent = state.profile?.rol ? state.profile.rol.replace('_', ' ') : 'Sin información';
   }

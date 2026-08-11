@@ -40,5 +40,7 @@ test("approved app keeps private access without the public review bypass", async
 
   assert.doesNotMatch(authSource, /revision=1|Revisar diseño sin datos/);
   assert.doesNotMatch(appSource, /reviewMode|Modo revisión/);
-  assert.match(html, /Aplicación móvil · Versión aprobada/);
+  assert.doesNotMatch(html, /Aplicación móvil · Versión aprobada/);
+  assert.match(html, /id="profileDisplayName">Bastián Vargas</);
+  assert.match(html, /id="profileJobTitle">Jefe de riego</);
 });
