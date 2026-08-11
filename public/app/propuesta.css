@@ -78,9 +78,11 @@ img { max-width: 100%; }
 .kpi-action:hover, .kpi-action:focus-visible { border-color: #8da493; transform: translateY(-2px); }
 .kpi-action.descole-kpi { border-top: 4px solid #788744; }
 .kpi-action.acid-kpi { border-top: 4px solid #2e7f74; }
-.aforo-shortcut { display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center; width: 100%; min-height: 74px; margin: -14px 0 28px; padding: 12px 14px; text-align: left; color: #234e70; background: #f7fbff; border: 1px solid #bfd0de; border-radius: var(--r-md); box-shadow: var(--shadow-sm); cursor: pointer; }
-.aforo-shortcut > span:first-child { display: grid; width: 44px; height: 44px; place-items: center; color: white; background: #496f9a; border-radius: 13px; font-size: 1.25rem; }
-.aforo-shortcut b, .aforo-shortcut small { display: block; }.aforo-shortcut small { margin-top: 3px; color: var(--muted); }.aforo-shortcut i { font-size: 1.6rem; font-style: normal; }
+.aforo-shortcut { position:relative;overflow:hidden;display:grid;grid-template-columns:62px 1fr auto;gap:14px;align-items:center;width:100%;min-height:96px;margin:-14px 0 28px;padding:14px 16px;text-align:left;color:#fff;background:linear-gradient(125deg,#183f35 0%,#236253 58%,#2f7890 100%);border:0;border-radius:22px;box-shadow:0 15px 34px rgba(22,63,53,.2);cursor:pointer; }
+.aforo-shortcut::after { content:"";position:absolute;right:-28px;top:-44px;width:150px;height:150px;border:24px solid rgba(255,255,255,.08);border-radius:50%; }
+.aforo-shortcut .aforo-mark { position:relative;z-index:1;display:grid;width:60px;height:60px;place-items:center;color:#173f31;background:#f3efe2;border:1px solid rgba(255,255,255,.5);border-radius:18px;box-shadow:inset 0 0 0 5px rgba(35,98,83,.08); }
+.aforo-mark i { font:800 .72rem system-ui,sans-serif!important;letter-spacing:.08em;transform:translateY(7px); }.aforo-mark b { font:800 1.7rem Georgia,serif!important;transform:translateY(-7px); }
+.aforo-shortcut > span:nth-child(2) { position:relative;z-index:1; }.aforo-shortcut > span:nth-child(2) small,.aforo-shortcut > span:nth-child(2) b,.aforo-shortcut > span:nth-child(2) em { display:block; }.aforo-shortcut > span:nth-child(2) small { margin:0 0 4px;color:#bde2d7;font-size:.62rem;font-weight:800;letter-spacing:.11em; }.aforo-shortcut > span:nth-child(2) b { font:800 1.2rem Georgia,serif; }.aforo-shortcut > span:nth-child(2) em { margin-top:4px;color:#d9ece7;font-size:.72rem;font-style:normal; }.aforo-shortcut > i { position:relative;z-index:1;font-size:1.8rem;font-style:normal; }
 .section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 30px 0 12px; }
 .section-heading h2, .panel-title h2 { margin: 2px 0 0; font: 800 1.5rem Georgia, serif; }
 .text-button { min-height: 44px; padding: 8px 4px; color: var(--forest-2); background: transparent; border: 0; font-weight: 850; cursor: pointer; }

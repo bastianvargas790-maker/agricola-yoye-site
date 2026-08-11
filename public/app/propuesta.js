@@ -27,25 +27,22 @@
       eyebrow: 'Aplicaciones · Dashboard',
       title: 'Control de ácido peracético',
       description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
-      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?gid=1817385619&tqx=out:json',
-      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1817385619',
-      note: 'Se proyecta solo la pestaña Dashboard. La base, inventario y registros no aparecen en esta vista.'
+      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU45&headers=1&tqx=out%3Ajson',
+      note: 'Dashboard propio calculado desde la base de registros. El Excel no se proyecta.'
     },
     descole: {
       eyebrow: 'Mantención · Dashboard',
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
-      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?gid=1249821201&tqx=out:json',
-      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1249821201',
-      note: 'Se proyecta únicamente Dashboard Descole; las hojas auxiliares permanecen ocultas.'
+      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU45&headers=1&tqx=out%3Ajson',
+      note: 'Dashboard propio calculado desde el estado de descole y la superficie. El Excel no se proyecta.'
     },
     aforo: {
       eyebrow: 'Uniformidad · Dashboard',
       title: 'Aforo Rinconada',
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
-      source: null,
-      external: 'https://docs.google.com/spreadsheets/d/1Tn2xOOBojYscgqdZV08R5AQzDE-tA0-A/edit',
-      note: 'El archivo actual está en formato Excel dentro de Drive. Se abre en modo de visualización y el acceso directo apunta al Dashboard principal.'
+      source: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC200&headers=1&tqx=out%3Ajson',
+      note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
     },
     probes: {
       eyebrow: 'Sondas · Grafana',
@@ -285,7 +282,7 @@
     const found = keys.find(key => aliases.some(alias => normal(key) === normal(alias) || normal(key).includes(normal(alias))));
     return found ? row[found] : null;
   };
-  const statusText = row => normal(field(row, ['estado', 'estado aplicacion', 'estado de aplicacion', 'estado descole', 'resultado']));
+  const statusText = (row, key = state.activePanel) => normal(field(row, key === 'descole' ? ['estado descole'] : key === 'acid' ? ['estado aplicacion', 'estado de aplicacion'] : ['clasificacion', 'estado', 'resultado']));
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
   const rowCode = row => field(row, ['cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
   const completed = status => /aplicad|descolad|complet|realizad|terminad/.test(status) && !/no aplic|sin aplic/.test(status);
@@ -310,14 +307,14 @@
         return { percent: totalRequired > 0 ? Math.min(100, applied.reduce((a, b) => a + b, 0) / totalRequired * 100) : null, totalRequired, applied: applied.reduce((a, b) => a + b, 0) };
       }
     }
-    const applicable = rows.filter(row => !excluded(statusText(row)));
+    const applicable = rows.filter(row => !excluded(statusText(row, key)));
     const withSurface = applicable.filter(row => rowSurface(row) !== null);
     if (withSurface.length) {
       const totalSurface = withSurface.reduce((sum, row) => sum + rowSurface(row), 0);
-      const completedSurface = withSurface.filter(row => completed(statusText(row))).reduce((sum, row) => sum + rowSurface(row), 0);
+      const completedSurface = withSurface.filter(row => completed(statusText(row, key))).reduce((sum, row) => sum + rowSurface(row), 0);
       return { percent: totalSurface > 0 ? completedSurface / totalSurface * 100 : null, completedSurface, totalSurface };
     }
-    return { percent: applicable.length ? applicable.filter(row => completed(statusText(row))).length / applicable.length * 100 : null, completedCount: applicable.filter(row => completed(statusText(row))).length, totalCount: applicable.length };
+    return { percent: applicable.length ? applicable.filter(row => completed(statusText(row, key))).length / applicable.length * 100 : null, completedCount: applicable.filter(row => completed(statusText(row, key))).length, totalCount: applicable.length };
   }
 
   function savePanelCache() {
@@ -397,10 +394,10 @@
     }
     const percent = summary.percent === null ? '—' : `${fmt(summary.percent, 1)}%`;
     const cards = key === 'acid'
-      ? [['Avance aplicado', percent, 'Desde datos reales'], ['Litros requeridos', summary.totalRequired ?? null, 'L'], ['Litros aplicados', summary.applied ?? null, 'L'], ['Registros', rows.length, 'filas']]
+      ? [['Avance aplicado', percent, 'Desde datos reales'], ['Litros requeridos', summary.totalRequired ?? null, 'L'], ['Litros aplicados', summary.applied ?? null, 'L'], ['Litros pendientes', (summary.totalRequired ?? 0) - (summary.applied ?? 0), 'L']]
       : key === 'descole'
         ? [['Campo descolado', percent, 'Superficie aplicable'], ['Superficie descolada', summary.completedSurface ?? null, 'ha'], ['Superficie considerada', summary.totalSurface ?? null, 'ha'], ['Registros', rows.length, 'filas']]
-        : [['Mediciones', rows.length, 'registros'], ['Última actualización', updated, 'fuente'], ['Sectores', unique(rows.map(rowCode)).length, 'identificados'], ['Estado', 'Activo', 'datos conectados']];
+        : (() => { const values = rows.map(row => numberOrNull(field(row, ['CU']))).filter(finite); const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null; return [['Sectores evaluados', rows.length, 'registros'], ['CU promedio', average, '%'], ['En rango ≥80%', values.length ? values.filter(v => v >= 80).length / values.length * 100 : null, '%'], ['Requieren atención', values.filter(v => v < 80).length, 'sectores']]; })();
     const groups = new Map();
     rows.forEach(row => {
       const group = field(row, ['caseta', 'equipo', 'sector', 'cuartel']) || rowCode(row);
@@ -410,7 +407,7 @@
     });
     const bars = [...groups.entries()].slice(0, 12).map(([label, groupRows]) => {
       const groupSummary = operationalSummary(key, groupRows);
-      const value = key === 'aforo' ? numberOrNull(field(groupRows[0], ['caudal medido', 'caudal', 'cu', 'coeficiente uniformidad'])) : groupSummary.percent;
+      const value = key === 'aforo' ? numberOrNull(field(groupRows[0], ['CU', 'coeficiente uniformidad'])) : groupSummary.percent;
       const width = value === null ? 0 : Math.max(2, Math.min(100, Number(value)));
       return `<div class="native-bar"><span>${esc(label)}</span><div><i style="width:${width}%"></i></div><b>${value === null ? '—' : `${fmt(value, 1)}${key === 'aforo' ? '' : '%'}`}</b></div>`;
     }).join('');
@@ -503,7 +500,8 @@
   function renderCropDetail(key) {
     const info = cropInfo[key];
     if (!info) return;
-    const rows = state.technical.filter(item => cropKey(item.cultivo) === key);
+    let rows = state.technical.filter(item => cropKey(item.cultivo) === key);
+    if (!rows.length) rows = Object.entries(globalThis.YOYE_TECHNICAL_FALLBACK?.[key] || {}).map(([tema, valor_texto], index) => ({ id: `base-${key}-${index}`, cultivo: key, tema, valor_texto, fuentes_tecnicas: { documento: 'Ficha técnica Agrícola Yoye', institucion: 'Biblioteca interna del campo' } }));
     const topics = rows.map(item => {
       const source = item.fuentes_tecnicas;
       const sourceText = source ? [source.documento, source.institucion, source.ano, source.pagina_capitulo].filter(Boolean).join(' · ') : 'Fuente pendiente de registro';
@@ -931,12 +929,12 @@
     if (state.technicalLoaded || !state.db) return;
     const result = await state.db.from('datos_tecnicos').select('*,fuentes_tecnicas(*)').order('cultivo').limit(500);
     state.technicalLoaded = true;
-    if (result.error) {
-      console.error(result.error);
-      $('#technicalContent').innerHTML = '<div class="empty-state"><strong>No fue posible cargar las fuentes</strong><span>La información técnica no se reemplazará con datos estimados.</span></div>';
-      return;
-    }
+    if (result.error) console.error(result.error);
     state.technical = result.data || [];
+    const existing = new Set(state.technical.map(item => `${cropKey(item.cultivo)}|${normal(item.tema)}`));
+    Object.entries(globalThis.YOYE_TECHNICAL_FALLBACK || {}).forEach(([cultivo, topics]) => Object.entries(topics).forEach(([tema, valor_texto], index) => {
+      if (!existing.has(`${cultivo}|${normal(tema)}`)) state.technical.push({ id: `base-${cultivo}-${index}`, cultivo, tema, valor_texto, fuentes_tecnicas: { documento: 'Ficha técnica Agrícola Yoye', institucion: 'Biblioteca interna del campo' } });
+    }));
     try { localStorage.setItem(TECHNICAL_CACHE, JSON.stringify({ savedAt: new Date().toISOString(), rows: state.technical })); } catch {}
     renderTechnical();
   }
