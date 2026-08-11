@@ -78,7 +78,7 @@
   const OFFLINE_DB = 'yoye-offline-v1';
   const OFFLINE_STORE = 'pending-irrigations';
   const SNAPSHOT_STORE = 'core-snapshots';
-  const PANEL_CACHE = 'yoye-operational-panels-v1';
+  const PANEL_CACHE = 'yoye-operational-panels-v2';
   const TECHNICAL_CACHE = 'yoye-technical-library-v1';
   let offlineDbPromise;
   let queueSyncRunning = false;
