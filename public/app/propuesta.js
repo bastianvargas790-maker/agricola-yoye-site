@@ -972,11 +972,11 @@
 
   function renderTechnical() {
     const term = normal($('#technicalSearch').value);
-    const rows = state.technical.filter(item => !term || normal([item.cultivo, item.tema, item.valor_texto, item.fuentes_tecnicas?.documento, item.fuentes_tecnicas?.institucion].join(' ')).includes(term));
+    const rows = state.technical.filter(item => !/^(riego|ficha de cuartel|registro de cuartel)$/i.test(String(item.tema || '').trim())).filter(item => !term || normal([item.cultivo, item.tema, item.valor_texto, item.fuentes_tecnicas?.documento, item.fuentes_tecnicas?.institucion].join(' ')).includes(term));
     $('#technicalContent').innerHTML = rows.length ? rows.map(item => {
       const source = item.fuentes_tecnicas;
       const sourceText = source ? [source.documento, source.institucion, source.ano, source.pagina_capitulo].filter(Boolean).join(' · ') : 'Fuente sin información';
-      return `<article class="technical-card"><span class="eyebrow">${esc(item.cultivo)} · ${esc(item.tema)}</span><h2>${esc(item.especie_tipo || item.tema)}</h2><p>${esc(item.valor_texto)}</p>${item.limitaciones ? `<p><b>Limitaciones:</b> ${esc(item.limitaciones)}</p>` : ''}<div class="technical-source"><b>Fuente:</b> ${esc(sourceText)}</div><div class="technical-actions"><button data-copy-technical="${esc(item.id)}">Copiar</button><button data-read-technical="${esc(item.id)}">Leer</button></div></article>`;
+      return `<article class="technical-card"><span class="eyebrow">${esc(item.cultivo)} · ${esc(item.tema)}</span><h2>${esc(item.especie_tipo || item.tema)}</h2><p>${esc(item.valor_texto)}</p>${item.limitaciones ? `<p><b>Limitaciones:</b> ${esc(item.limitaciones)}</p>` : ''}<div class="technical-source"><b>Fuente:</b> ${esc(sourceText)}</div>${String(item.valor_texto || '').length >= 180 ? `<div class="technical-actions"><button data-read-technical="${esc(item.id)}" aria-label="Reproducir este apartado" title="Reproducir">▶</button><button data-copy-technical="${esc(item.id)}" aria-label="Copiar este apartado" title="Copiar">⧉</button></div>` : ''}</article>`;
     }).join('') : '<div class="empty-state"><strong>Sin información técnica</strong><span>No hay datos respaldados que coincidan con la búsqueda.</span></div>';
   }
 
@@ -1008,6 +1008,11 @@
       speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(item.valor_texto);
       utterance.lang = 'es-CL';
+      utterance.rate = .94;
+      utterance.pitch = .92;
+      const voices = speechSynthesis.getVoices();
+      const spanish = voices.filter(voice => /^es(?:-|_)/i.test(voice.lang));
+      utterance.voice = spanish.find(voice => /jorge|diego|pablo|carlos|miguel|antonio|andrés|andres|male|hombre/i.test(voice.name)) || spanish.find(voice => /es[-_]CL/i.test(voice.lang)) || spanish[0] || null;
       speechSynthesis.speak(utterance);
     }
   }
