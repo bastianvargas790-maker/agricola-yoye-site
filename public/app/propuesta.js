@@ -292,14 +292,15 @@
   const statusText = (row, key = state.activePanel) => normal(field(row, key === 'descole' ? ['estado descole'] : key === 'acid' ? ['estado aplicacion', 'estado de aplicacion'] : ['clasificacion', 'estado', 'resultado']));
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
   const rowCode = row => field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
-  const completed = status => /aplicad|descolad|complet|realizad|terminad/.test(status) && !/no aplic|sin aplic/.test(status);
-  // "Sin aplicación" significa que el descole aún está pendiente; no debe
-  // sacar esa superficie del denominador. Solo se excluyen los registros
-  // marcados explícitamente como "No aplica" y las plantaciones nuevas.
+  const plainNoApply = status => status === 'no aplica';
+  const plantingResolved = status => /no aplica plantacion nueva/.test(status);
+  const completed = status => plantingResolved(status) || (/aplicad|descolad|complet|realizad|terminad/.test(status) && !/sin aplic/.test(status));
+  // El estado maestro manda sobre el nombre o el tipo del cuartel:
+  // "No aplica" se excluye; "No aplica (plantación nueva)" cuenta como
+  // superficie resuelta; y un cuartel nuevo marcado "Aplicado" cuenta como tal.
   const excluded = (row, key) => {
     const status = statusText(row, key);
-    const type = normal(field(row, ['tipo cuartel', 'tipo']));
-    return /no aplic/.test(status) || /nuevo/.test(type);
+    return plainNoApply(status);
   };
 
   function parseGviz(text) {
@@ -316,9 +317,14 @@
     if (key === 'acid') {
       const required = rows.map(row => numberOrNull(field(row, ['litros requeridos', 'litros totales', 'litros a aplicar', 'dosis total']))).filter(finite);
       const applied = rows.map(row => numberOrNull(field(row, ['litros aplicados', 'litros usado', 'litros utilizados']))).filter(finite);
-      if (required.length && applied.length) {
+      const applicable = rows.filter(row => !excluded(row, key));
+      const withSurface = applicable.filter(row => rowSurface(row) !== null);
+      if (required.length && applied.length && withSurface.length) {
         const totalRequired = required.reduce((a, b) => a + b, 0);
-        return { percent: totalRequired > 0 ? Math.min(100, applied.reduce((a, b) => a + b, 0) / totalRequired * 100) : null, totalRequired, applied: applied.reduce((a, b) => a + b, 0) };
+        const appliedLiters = applied.reduce((a, b) => a + b, 0);
+        const totalSurface = withSurface.reduce((sum, row) => sum + rowSurface(row), 0);
+        const completedSurface = withSurface.filter(row => completed(statusText(row, key))).reduce((sum, row) => sum + rowSurface(row), 0);
+        return { percent: totalSurface > 0 ? Math.min(100, completedSurface / totalSurface * 100) : null, totalRequired, applied: appliedLiters, totalSurface, completedSurface };
       }
     }
     const applicable = rows.filter(row => !excluded(row, key));
@@ -447,7 +453,10 @@
       const width = value === null ? 0 : Math.max(2, Math.min(100, Number(value)));
       return `<div class="native-bar"><span>${esc(label)}</span><div><i style="width:${width}%"></i></div><b>${value === null ? '—' : `${fmt(value, 1)}${key === 'aforo' ? '' : '%'}`}</b></div>`;
     }).join('');
-    const details = rows.slice(0, 18).map(row => `<article><div><b>${esc(rowCode(row))}</b><small>${esc([field(row, ['caseta']), field(row, ['equipo']), field(row, ['fecha'])].filter(Boolean).join(' · ') || 'Registro conectado')}</small></div><span class="record-state">${esc(field(row, ['estado', 'resultado', 'clasificacion']) || 'Sin estado')}</span></article>`).join('');
+    const details = rows.slice(0, 60).map(row => {
+      const visibleStatus = key === 'acid' ? field(row, ['estado aplicacion', 'estado de aplicacion']) : key === 'descole' ? field(row, ['estado descole']) : field(row, ['clasificacion', 'estado', 'resultado']);
+      return `<article><div><b>${esc(rowCode(row))}</b><small>${esc([field(row, ['caseta']), field(row, ['equipo']), field(row, ['fecha'])].filter(Boolean).join(' · ') || 'Registro conectado')}</small></div><span class="record-state">${esc(visibleStatus || 'Sin estado')}</span></article>`;
+    }).join('');
     $('#panelFrameWrap').innerHTML = `<div class="native-dashboard ${key}"><div class="native-kpis">${cards.map(([label, value, unit]) => `<article><span>${label}</span><strong>${typeof value === 'string' ? esc(value) : value === null ? '—' : fmt(value, 1)}</strong><small>${unit}</small></article>`).join('')}</div><section class="native-chart"><header><div><span class="eyebrow">Comparación</span><h3>${key === 'aforo' ? 'Resultados por sector' : 'Avance por grupo'}</h3></div></header><div class="native-bars">${bars || '<p>Sin grupos reconocibles.</p>'}</div></section><section class="native-records"><span class="eyebrow">Detalle</span><h3>Registros de la fuente</h3>${details}</section></div>`;
   }
 
