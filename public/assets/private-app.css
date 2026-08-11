@@ -1,5 +1,6 @@
 html.auth-pending body>main,html:not(.auth-granted) body>main{display:none!important}
 .auth-screen[hidden]{display:none!important}
+.review-link{display:block;margin-top:10px;text-align:center;text-decoration:none}.review-mode .app-header{padding-top:max(10px,env(safe-area-inset-top))}
 .auth-screen{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;position:fixed;inset:0;z-index:9999;overflow:auto;min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 90% 0,#e6d6bd 0,transparent 27rem),linear-gradient(160deg,#f7f4eb,#eef2e7)}
 .auth-card{width:min(440px,100%);background:#fffdf8;border:1px solid #dfe5d8;border-radius:24px;padding:24px;box-shadow:0 18px 60px #17352c25}
 .auth-logo{display:block;width:min(230px,70%);height:auto;margin:0 auto 18px}

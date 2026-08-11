@@ -1,12 +1,12 @@
-const CACHE = 'yoye-mobile-v6';
+const CACHE = 'yoye-mobile-v9';
 const SHELL = [
   './',
   './index.html',
-  './propuesta.css?v=20260811-1',
-  './propuesta.js?v=20260811-1',
+  './propuesta.css?v=20260811-2',
+  './propuesta.js?v=20260811-3',
   './manifest.webmanifest',
-  '../assets/private-app.css?v=20260811-1',
-  '../assets/shared-auth.js?v=20260811-1',
+  '../assets/private-app.css?v=20260811-2',
+  '../assets/shared-auth.js?v=20260811-2',
   '../assets/yoye-logo.svg',
   '../assets/icons/favicon.svg',
   '../assets/icons/apple-touch-icon.png',

@@ -72,7 +72,8 @@
     generalDays: 'season',
     formStep: 1,
     installPrompt: null,
-    currentView: 'inicio'
+    currentView: 'inicio',
+    reviewMode: false
   };
 
   const OFFLINE_DB = 'yoye-offline-v1';
@@ -906,9 +907,30 @@
     if (!installed) $('#installApp').hidden = false;
     registerServiceWorker();
     updateOfflineQueueState();
+    if (new URLSearchParams(location.search).get('revision') === '1') {
+      state.reviewMode = true;
+      renderHome();
+      renderQuarterFilters();
+      renderQuarters();
+      $('#syncText').textContent = 'Modo revisión · sin datos reales';
+      showStatus('Modo revisión: puedes recorrer el diseño, pero no se leerán ni guardarán datos.', '', 7000);
+      const requested = location.hash.slice(1);
+      go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+    }
     addEventListener('yoye-auth-ready', async event => {
       state.db = event.detail.client;
       state.session = event.detail.session;
+      state.reviewMode = event.detail.review === true;
+      if (state.reviewMode) {
+        renderHome();
+        renderQuarterFilters();
+        renderQuarters();
+        $('#syncText').textContent = 'Modo revisión · sin datos reales';
+        showStatus('Modo revisión: puedes recorrer el diseño, pero no se leerán ni guardarán datos.', '', 7000);
+        const requested = location.hash.slice(1);
+        go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+        return;
+      }
       if (!state.db || !state.session) return;
       await restoreCoreSnapshot();
       if (navigator.onLine) await refreshCoreData(false);
