@@ -1,9 +1,9 @@
-const CACHE = 'yoye-mobile-v13';
+const CACHE = 'yoye-mobile-v14';
 const SHELL = [
   './',
   './index.html',
   './propuesta.css?v=20260811-9',
-  './propuesta.js?v=20260811-9',
+  './propuesta.js?v=20260811-13',
   './technical-data.js?v=20260811-7',
   './panel-snapshot.js?v=20260811-8',
   './fichas/cerezo.html',

@@ -293,7 +293,14 @@
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
   const rowCode = row => field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
   const completed = status => /aplicad|descolad|complet|realizad|terminad/.test(status) && !/no aplic|sin aplic/.test(status);
-  const excluded = status => /no aplic|sin aplic/.test(status);
+  // "Sin aplicación" significa que el descole aún está pendiente; no debe
+  // sacar esa superficie del denominador. Solo se excluyen los registros
+  // marcados explícitamente como "No aplica" y las plantaciones nuevas.
+  const excluded = (row, key) => {
+    const status = statusText(row, key);
+    const type = normal(field(row, ['tipo cuartel', 'tipo']));
+    return /no aplic/.test(status) || /nuevo/.test(type);
+  };
 
   function parseGviz(text) {
     const start = text.indexOf('{');
@@ -314,7 +321,7 @@
         return { percent: totalRequired > 0 ? Math.min(100, applied.reduce((a, b) => a + b, 0) / totalRequired * 100) : null, totalRequired, applied: applied.reduce((a, b) => a + b, 0) };
       }
     }
-    const applicable = rows.filter(row => !excluded(statusText(row, key)));
+    const applicable = rows.filter(row => !excluded(row, key));
     const withSurface = applicable.filter(row => rowSurface(row) !== null);
     if (withSurface.length) {
       const totalSurface = withSurface.reduce((sum, row) => sum + rowSurface(row), 0);
@@ -406,7 +413,7 @@
     const cards = key === 'acid'
       ? [['Avance aplicado', percent, 'Desde datos reales'], ['Litros requeridos', summary.totalRequired ?? null, 'L'], ['Litros aplicados', summary.applied ?? null, 'L'], ['Litros pendientes', (summary.totalRequired ?? 0) - (summary.applied ?? 0), 'L']]
       : key === 'descole'
-        ? [['Campo descolado', percent, 'Superficie aplicable'], ['Superficie descolada', summary.completedSurface ?? null, 'ha'], ['Superficie considerada', summary.totalSurface ?? null, 'ha'], ['Registros', rows.length, 'filas']]
+        ? [['Superficie total aplicable', summary.totalSurface ?? null, 'ha'], ['Superficie descolada', summary.completedSurface ?? null, 'ha'], ['Superficie pendiente', (summary.totalSurface ?? 0) - (summary.completedSurface ?? 0), 'ha'], ['Avance del campo', percent, 'Por superficie aplicable']]
         : (() => {
           const evaluated = rows.map(row => ({ row, cu: numberOrNull(field(row, ['CU'])) })).filter(item => finite(item.cu));
           const values = evaluated.map(item => item.cu);
@@ -427,7 +434,9 @@
         })();
     const groups = new Map();
     rows.forEach(row => {
-      const group = key === 'aforo' ? rowCode(row) : (field(row, ['caseta', 'equipo', 'sector', 'cuartel']) || rowCode(row));
+      const group = key === 'aforo'
+        ? rowCode(row)
+        : [field(row, ['caseta']), field(row, ['equipo'])].filter(value => value !== null && value !== '').join(' · E') || rowCode(row);
       const list = groups.get(String(group)) || [];
       list.push(row);
       groups.set(String(group), list);
