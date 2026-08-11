@@ -279,12 +279,19 @@
   const panelApi = () => globalThis.YOYE_PANEL_API || null;
   const field = (row, aliases) => {
     const keys = Object.keys(row || {});
-    const found = keys.find(key => aliases.some(alias => normal(key) === normal(alias) || normal(key).includes(normal(alias))));
+    // First require an exact normalized header. Short labels such as "CU" must
+    // never match unrelated fields such as "ID_Cuartel".
+    const exact = keys.find(key => aliases.some(alias => normal(key) === normal(alias)));
+    if (exact) return row[exact];
+    const found = keys.find(key => aliases.some(alias => {
+      const token = normal(alias);
+      return token.length >= 4 && normal(key).includes(token);
+    }));
     return found ? row[found] : null;
   };
   const statusText = (row, key = state.activePanel) => normal(field(row, key === 'descole' ? ['estado descole'] : key === 'acid' ? ['estado aplicacion', 'estado de aplicacion'] : ['clasificacion', 'estado', 'resultado']));
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
-  const rowCode = row => field(row, ['cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
+  const rowCode = row => field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
   const completed = status => /aplicad|descolad|complet|realizad|terminad/.test(status) && !/no aplic|sin aplic/.test(status);
   const excluded = status => /no aplic|sin aplic/.test(status);
 
@@ -400,17 +407,34 @@
       ? [['Avance aplicado', percent, 'Desde datos reales'], ['Litros requeridos', summary.totalRequired ?? null, 'L'], ['Litros aplicados', summary.applied ?? null, 'L'], ['Litros pendientes', (summary.totalRequired ?? 0) - (summary.applied ?? 0), 'L']]
       : key === 'descole'
         ? [['Campo descolado', percent, 'Superficie aplicable'], ['Superficie descolada', summary.completedSurface ?? null, 'ha'], ['Superficie considerada', summary.totalSurface ?? null, 'ha'], ['Registros', rows.length, 'filas']]
-        : (() => { const values = rows.map(row => numberOrNull(field(row, ['CU']))).filter(finite); const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null; return [['Sectores evaluados', rows.length, 'registros'], ['CU promedio', average, '%'], ['En rango ≥80%', values.length ? values.filter(v => v >= 80).length / values.length * 100 : null, '%'], ['Requieren atención', values.filter(v => v < 80).length, 'sectores']]; })();
+        : (() => {
+          const evaluated = rows.map(row => ({ row, cu: numberOrNull(field(row, ['CU'])) })).filter(item => finite(item.cu));
+          const values = evaluated.map(item => item.cu);
+          const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null;
+          const accepted = evaluated.filter(item => {
+            const classification = normal(field(item.row, ['Clasificacion']));
+            return classification ? !/bajo|critico|deficiente/.test(classification) : item.cu >= 80;
+          }).length;
+          const best = evaluated.reduce((winner, item) => !winner || item.cu > winner.cu ? item : winner, null);
+          const worst = evaluated.reduce((loser, item) => !loser || item.cu < loser.cu ? item : loser, null);
+          return [
+            ['Sectores evaluados', values.length, 'registros con CU'],
+            ['CU promedio general', average, '%'],
+            ['En rango aceptable', values.length ? accepted / values.length * 100 : null, '%'],
+            ['Mejor desempeño', best ? `${rowCode(best.row)} · ${fmt(best.cu, 1)}%` : '—', 'Mayor CU registrado'],
+            ['Atención prioritaria', worst ? `${rowCode(worst.row)} · ${fmt(worst.cu, 1)}%` : '—', 'Menor CU registrado']
+          ];
+        })();
     const groups = new Map();
     rows.forEach(row => {
-      const group = field(row, ['caseta', 'equipo', 'sector', 'cuartel']) || rowCode(row);
+      const group = key === 'aforo' ? rowCode(row) : (field(row, ['caseta', 'equipo', 'sector', 'cuartel']) || rowCode(row));
       const list = groups.get(String(group)) || [];
       list.push(row);
       groups.set(String(group), list);
     });
-    const bars = [...groups.entries()].slice(0, 12).map(([label, groupRows]) => {
+    const bars = [...groups.entries()].map(([label, groupRows]) => {
       const groupSummary = operationalSummary(key, groupRows);
-      const value = key === 'aforo' ? numberOrNull(field(groupRows[0], ['CU', 'coeficiente uniformidad'])) : groupSummary.percent;
+      const value = key === 'aforo' ? numberOrNull(field(groupRows[0], ['CU'])) : groupSummary.percent;
       const width = value === null ? 0 : Math.max(2, Math.min(100, Number(value)));
       return `<div class="native-bar"><span>${esc(label)}</span><div><i style="width:${width}%"></i></div><b>${value === null ? '—' : `${fmt(value, 1)}${key === 'aforo' ? '' : '%'}`}</b></div>`;
     }).join('');
