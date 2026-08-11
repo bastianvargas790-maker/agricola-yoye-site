@@ -12,18 +12,18 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="../assets/icons/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="../assets/private-app.css?v=20260811-2">
-  <link rel="stylesheet" href="propuesta.css?v=20260811-2">
+  <link rel="stylesheet" href="../assets/private-app.css?v=20260811-5">
+  <link rel="stylesheet" href="propuesta.css?v=20260811-5">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
-  <script defer src="../assets/shared-auth.js?v=20260811-2"></script>
-  <script defer src="propuesta.js?v=20260811-3"></script>
+  <script defer src="../assets/shared-auth.js?v=20260811-5"></script>
+  <script defer src="propuesta.js?v=20260811-5"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
   <div id="appStatus" class="app-status" role="status" aria-live="polite" hidden></div>
 
   <header class="app-header">
-    <a class="brand" href="#inicio" data-go="inicio" aria-label="Ir al inicio"><img src="../assets/yoye-logo.svg" alt="Agrícola Yoye"></a>
+    <a class="brand" href="#inicio" data-go="inicio" aria-label="Ir al inicio"><img src="../assets/yoye-logo-green.png" alt="Agrícola Yoye"></a>
     <div class="header-title"><small>La Rinconada de Puangue</small><strong id="viewTitle">Inicio</strong></div>
     <button class="status-pill" id="connectionStatus" type="button" aria-label="Estado de conexión"><i></i><span>En línea</span></button>
     <button class="icon-button" id="profileButton" type="button" aria-label="Abrir perfil"><span id="profileInitials" aria-hidden="true">BV</span></button>
@@ -32,15 +32,16 @@
   <main id="contenido" class="app-main">
     <section class="view active" id="inicio" data-title="Inicio">
       <div class="hero">
-        <div><span class="eyebrow">Aplicación móvil · Versión candidata</span><h1><span id="greeting">Bienvenido</span>,<br><em id="firstName">equipo Yoye.</em></h1><p id="today"></p></div>
+        <div><span class="eyebrow">Aplicación móvil · Versión aprobada</span><h1><span id="greeting">Bienvenido</span>,<br><em id="firstName">equipo Yoye.</em></h1><p id="today"></p></div>
         <span class="sync-state"><span aria-hidden="true">✓</span> <span id="syncText">Conectando con la base…</span></span>
       </div>
-      <div class="kpi-grid" id="homeKpis" aria-label="Indicadores generales">
+      <div class="kpi-grid home-operational-kpis" id="homeKpis" aria-label="Indicadores generales">
         <article class="kpi primary skeleton"><span>Superficie registrada</span><strong>—</strong><small>Base de cuarteles</small></article>
         <article class="kpi skeleton"><span>Cuarteles</span><strong>—</strong><small>Activos</small></article>
         <article class="kpi skeleton"><span>Cultivos</span><strong>—</strong><small>Registrados</small></article>
         <article class="kpi skeleton"><span>Sondas</span><strong>—</strong><small>Configuradas</small></article>
       </div>
+      <button class="aforo-shortcut" data-open-panel="aforo" type="button"><span aria-hidden="true">◫</span><span><b>Aforo Rinconada</b><small>Abrir dashboard de caudales y uniformidad</small></span><i aria-hidden="true">›</i></button>
 
       <div class="section-heading"><div><span class="eyebrow">Acciones</span><h2>¿Qué necesitas hacer?</h2></div></div>
       <div class="quick-actions">
@@ -55,6 +56,11 @@
 
       <div class="section-heading"><div><span class="eyebrow">Campo</span><h2>Cultivos</h2></div><button class="text-button" data-go="cultivos">Ver todos ›</button></div>
       <div class="crop-strip" id="homeCrops"></div>
+    </section>
+
+    <section class="view" id="mapa" data-title="Mapa del campo">
+      <div class="quarter-hero"><button class="back-button" data-go="inicio" aria-label="Volver a Inicio">‹</button><div><span class="eyebrow">Referencia visual</span><h1>Mapa del campo</h1><p>Vista completa del predio, independiente de la superficie registrada.</p></div></div>
+      <article class="map-shell" id="mapShell"><div class="map-pending"><span aria-hidden="true">⌖</span><h2>Mapa preparado</h2><p>El KMZ anterior no se utilizará. Esta vista se activará cuando se incorpore el archivo corregido.</p><small>El mapa no seleccionará cuarteles ni calculará hectáreas.</small></div></article>
     </section>
 
     <section class="view" id="cultivos" data-title="Cultivos">
@@ -142,6 +148,10 @@
       <div id="technicalContent" class="technical-list"><div class="empty-state"><strong>Cargando fuentes…</strong><span>Consultando información técnica verificada.</span></div></div>
     </section>
 
+    <section class="view" id="fichaCultivo" data-title="Ficha técnica">
+      <div id="cropDetail"></div>
+    </section>
+
     <section class="view" id="paneles" data-title="Paneles operacionales">
       <div class="page-heading"><span class="eyebrow">Control en una sola pantalla</span><h1>Paneles operacionales</h1><p>Visualiza únicamente los dashboards de trabajo. Las bases y hojas auxiliares permanecen fuera de esta vista.</p></div>
       <div class="operations-grid" role="list">
@@ -151,7 +161,7 @@
         <button class="operation-card probes" data-panel="probes" role="listitem"><span class="operation-icon" aria-hidden="true">≈</span><span><small>Monitoreo del suelo</small><b>Sondas Grafana</b><em>Humedad, temperatura y C.E.</em></span><i>›</i></button>
       </div>
       <article class="panel-viewer" id="panelViewer" aria-live="polite">
-        <header><div><span class="eyebrow" id="panelEyebrow">Panel integrado</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige Ácido, Descoles, Aforo o Sondas para proyectarlo aquí.</p></div><a class="secondary-button" id="openExternalPanel" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir en pantalla completa ↗</a></header>
+        <header><div><span class="eyebrow" id="panelEyebrow">Panel nativo</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige Ácido, Descoles, Aforo o Sondas para revisar información.</p></div><button class="secondary-button" id="refreshPanel" type="button" hidden>↻ Actualizar datos</button><a class="secondary-button" id="openExternalPanel" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir fuente ↗</a></header>
         <div class="panel-frame-wrap" id="panelFrameWrap"><div class="empty-state"><strong>Paneles listos para revisar</strong><span>En celular se adaptan al ancho disponible; en escritorio aprovechan una vista amplia.</span></div></div>
         <p class="embed-note" id="panelNote">Los accesos conservan la autenticación de Google o Grafana. La aplicación no almacena contraseñas.</p>
       </article>

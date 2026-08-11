@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const developmentPreviewMeta =
@@ -30,4 +31,14 @@ test("renders development preview metadata", async () => {
     /^text\/html\b/i,
   );
   assert.match(await response.text(), developmentPreviewMeta);
+});
+
+test("approved app keeps private access without the public review bypass", async () => {
+  const authSource = await readFile(new URL("../public/assets/shared-auth.js", import.meta.url), "utf8");
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/app/index.html", import.meta.url), "utf8");
+
+  assert.doesNotMatch(authSource, /revision=1|Revisar diseño sin datos/);
+  assert.doesNotMatch(appSource, /reviewMode|Modo revisión/);
+  assert.match(html, /Aplicación móvil · Versión aprobada/);
 });

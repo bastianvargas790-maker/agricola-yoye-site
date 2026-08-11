@@ -14,12 +14,12 @@
   const todayIso = () => new Date().toISOString().slice(0, 10);
 
   const cropInfo = {
-    cerezo: { name: 'Cerezo', image: 'cerezo.webp', accent: '#8a2035' },
-    nogal: { name: 'Nogal', image: 'nogal.webp', accent: '#708040' },
-    ciruelo: { name: 'Ciruelo', image: 'ciruelo.webp', accent: '#754178' },
-    naranjo: { name: 'Naranjo', image: 'naranjo.webp', accent: '#d97925' },
-    duraznero: { name: 'Duraznero', image: 'duraznero.webp', accent: '#d56559' },
-    nectarino: { name: 'Nectarino', image: 'nectarino.webp', accent: '#c75268' }
+    cerezo: { name: 'Cerezo', scientific: 'Prunus avium', image: 'cerezo.webp', accent: '#8a2035' },
+    nogal: { name: 'Nogal', scientific: 'Juglans regia', image: 'nogal.webp', accent: '#708040' },
+    ciruelo: { name: 'Ciruelo', scientific: 'Prunus domestica / salicina', image: 'ciruelo.webp', accent: '#754178' },
+    naranjo: { name: 'Naranjo', scientific: 'Citrus sinensis', image: 'naranjo.webp', accent: '#d97925' },
+    duraznero: { name: 'Duraznero', scientific: 'Prunus persica', image: 'duraznero.webp', accent: '#d56559' },
+    nectarino: { name: 'Nectarino', scientific: 'Prunus persica var. nucipersica', image: 'nectarino.webp', accent: '#c75268' }
   };
 
   const operationalPanels = {
@@ -27,7 +27,7 @@
       eyebrow: 'Aplicaciones · Dashboard',
       title: 'Control de ácido peracético',
       description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
-      url: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/preview?gid=1817385619&rm=minimal&single=true&widget=true&headers=false',
+      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?gid=1817385619&tqx=out:json',
       external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1817385619',
       note: 'Se proyecta solo la pestaña Dashboard. La base, inventario y registros no aparecen en esta vista.'
     },
@@ -35,7 +35,7 @@
       eyebrow: 'Mantención · Dashboard',
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
-      url: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/preview?gid=1249821201&rm=minimal&single=true&widget=true&headers=false',
+      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?gid=1249821201&tqx=out:json',
       external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit#gid=1249821201',
       note: 'Se proyecta únicamente Dashboard Descole; las hojas auxiliares permanecen ocultas.'
     },
@@ -43,7 +43,7 @@
       eyebrow: 'Uniformidad · Dashboard',
       title: 'Aforo Rinconada',
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
-      url: 'https://drive.google.com/file/d/1Tn2xOOBojYscgqdZV08R5AQzDE-tA0-A/preview',
+      source: null,
       external: 'https://docs.google.com/spreadsheets/d/1Tn2xOOBojYscgqdZV08R5AQzDE-tA0-A/edit',
       note: 'El archivo actual está en formato Excel dentro de Drive. Se abre en modo de visualización y el acceso directo apunta al Dashboard principal.'
     },
@@ -51,7 +51,7 @@
       eyebrow: 'Sondas · Grafana',
       title: 'Resumen de suelo',
       description: 'Humedad, temperatura y conductividad eléctrica del suelo desde el panel proporcionado por Grafana.',
-      url: null,
+      source: null,
       external: 'https://agricolayoye.ag247.cl/d/Gap4VTcGFS/resumen-suelo-celular?orgId=1&refresh=2h',
       note: 'Grafana actualmente bloquea la vista embebida. El acceso directo conserva la sesión del proveedor y evita mostrar un panel roto.'
     }
@@ -67,18 +67,22 @@
     currentIrrigations: [],
     technical: [],
     technicalLoaded: false,
+    operational: {},
+    activePanel: null,
+    selectedCrop: null,
     selectedQuarter: null,
     dashboardDays: '30',
     generalDays: 'season',
     formStep: 1,
     installPrompt: null,
-    currentView: 'inicio',
-    reviewMode: false
+    currentView: 'inicio'
   };
 
   const OFFLINE_DB = 'yoye-offline-v1';
   const OFFLINE_STORE = 'pending-irrigations';
   const SNAPSHOT_STORE = 'core-snapshots';
+  const PANEL_CACHE = 'yoye-operational-panels-v1';
+  const TECHNICAL_CACHE = 'yoye-technical-library-v1';
   let offlineDbPromise;
   let queueSyncRunning = false;
 
@@ -275,6 +279,91 @@
     if (id === 'riego') prepareIrrigationForm();
   }
 
+  const panelApi = () => globalThis.YOYE_PANEL_API || null;
+  const field = (row, aliases) => {
+    const keys = Object.keys(row || {});
+    const found = keys.find(key => aliases.some(alias => normal(key) === normal(alias) || normal(key).includes(normal(alias))));
+    return found ? row[found] : null;
+  };
+  const statusText = row => normal(field(row, ['estado', 'estado aplicacion', 'estado de aplicacion', 'estado descole', 'resultado']));
+  const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
+  const rowCode = row => field(row, ['cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
+  const completed = status => /aplicad|descolad|complet|realizad|terminad/.test(status) && !/no aplic|sin aplic/.test(status);
+  const excluded = status => /no aplic|sin aplic/.test(status);
+
+  function parseGviz(text) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end < start) throw new Error('La respuesta de Google no contiene datos válidos.');
+    const table = JSON.parse(text.slice(start, end + 1)).table;
+    const headers = (table?.cols || []).map((column, index) => column.label || column.id || `Columna ${index + 1}`);
+    return (table?.rows || []).map(row => Object.fromEntries(headers.map((header, index) => [header, row.c?.[index]?.v ?? null]))).filter(row => Object.values(row).some(value => value !== null && value !== ''));
+  }
+
+  function operationalSummary(key, rows = state.operational[key]?.rows || []) {
+    if (!rows.length) return { percent: null, completedSurface: null, totalSurface: null };
+    if (key === 'acid') {
+      const required = rows.map(row => numberOrNull(field(row, ['litros requeridos', 'litros totales', 'litros a aplicar', 'dosis total']))).filter(finite);
+      const applied = rows.map(row => numberOrNull(field(row, ['litros aplicados', 'litros usado', 'litros utilizados']))).filter(finite);
+      if (required.length && applied.length) {
+        const totalRequired = required.reduce((a, b) => a + b, 0);
+        return { percent: totalRequired > 0 ? Math.min(100, applied.reduce((a, b) => a + b, 0) / totalRequired * 100) : null, totalRequired, applied: applied.reduce((a, b) => a + b, 0) };
+      }
+    }
+    const applicable = rows.filter(row => !excluded(statusText(row)));
+    const withSurface = applicable.filter(row => rowSurface(row) !== null);
+    if (withSurface.length) {
+      const totalSurface = withSurface.reduce((sum, row) => sum + rowSurface(row), 0);
+      const completedSurface = withSurface.filter(row => completed(statusText(row))).reduce((sum, row) => sum + rowSurface(row), 0);
+      return { percent: totalSurface > 0 ? completedSurface / totalSurface * 100 : null, completedSurface, totalSurface };
+    }
+    return { percent: applicable.length ? applicable.filter(row => completed(statusText(row))).length / applicable.length * 100 : null, completedCount: applicable.filter(row => completed(statusText(row))).length, totalCount: applicable.length };
+  }
+
+  function savePanelCache() {
+    try { localStorage.setItem(PANEL_CACHE, JSON.stringify(state.operational)); } catch {}
+  }
+
+  function restorePanelCache() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(PANEL_CACHE) || '{}');
+      if (cached && typeof cached === 'object') state.operational = cached;
+    } catch { state.operational = {}; }
+  }
+
+  async function fetchOperationalPanel(key) {
+    const panel = operationalPanels[key];
+    const api = panelApi();
+    const url = api ? `${api}${api.includes('?') ? '&' : '?'}panel=${encodeURIComponent(key)}` : panel.source;
+    if (!url) throw new Error(key === 'aforo' ? 'Falta autorizar la conexión de Aforo Rinconada con Google Sheets.' : 'Este panel requiere su conexión segura.');
+    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    if (!response.ok) throw new Error(`La fuente respondió con estado ${response.status}.`);
+    const text = await response.text();
+    let rows;
+    try {
+      const json = JSON.parse(text);
+      rows = Array.isArray(json) ? json : json.rows || json.data;
+    } catch { rows = parseGviz(text); }
+    if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no entregó filas reconocibles.');
+    state.operational[key] = { rows, updatedAt: new Date().toISOString(), cached: false, error: null };
+    savePanelCache();
+    return rows;
+  }
+
+  async function loadOperationalData(render = true) {
+    const keys = ['acid', 'descole', 'aforo'];
+    await Promise.allSettled(keys.map(async key => {
+      try { await fetchOperationalPanel(key); }
+      catch (error) {
+        state.operational[key] ||= { rows: [], updatedAt: null };
+        state.operational[key].cached = Boolean(state.operational[key].rows?.length);
+        state.operational[key].error = error.message;
+      }
+    }));
+    renderHome();
+    if (render && state.activePanel && state.activePanel !== 'probes') renderNativePanel(state.activePanel);
+  }
+
   function openOperationalPanel(key) {
     const panel = operationalPanels[key];
     if (!panel) return;
@@ -283,12 +372,50 @@
     $('#panelTitle').textContent = panel.title;
     $('#panelDescription').textContent = panel.description;
     $('#panelNote').textContent = panel.note;
+    state.activePanel = key;
     const external = $('#openExternalPanel');
     external.href = panel.external;
-    external.hidden = false;
-    $('#panelFrameWrap').innerHTML = panel.url
-      ? `<iframe class="panel-frame" src="${panel.url}" title="${panel.title}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`
-      : `<div class="panel-placeholder"><span class="operation-icon" aria-hidden="true">≈</span><b>Grafana requiere apertura segura</b><span>El servidor de sondas impide su proyección dentro de otra página. Puedes abrir el dashboard original sin salir de tu sesión de trabajo.</span><a class="primary-button" href="${panel.external}" target="_blank" rel="noopener noreferrer">Abrir Sondas Grafana ↗</a></div>`;
+    external.hidden = key !== 'probes';
+    $('#refreshPanel').hidden = key === 'probes';
+    if (key === 'probes') {
+      external.hidden = false;
+      $('#panelFrameWrap').innerHTML = `<div class="panel-placeholder"><span class="operation-icon" aria-hidden="true">≈</span><b>Grafana requiere apertura segura</b><span>El servidor de sondas impide su proyección dentro de otra página. Puedes abrir el dashboard original conservando la sesión del proveedor.</span><a class="primary-button" href="${panel.external}" target="_blank" rel="noopener noreferrer">Abrir Sondas Grafana ↗</a></div>`;
+      return;
+    }
+    renderNativePanel(key);
+  }
+
+  function renderNativePanel(key) {
+    const data = state.operational[key] || { rows: [] };
+    const rows = data.rows || [];
+    const summary = operationalSummary(key, rows);
+    const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'Sin sincronización';
+    $('#panelNote').textContent = data.cached ? `Datos guardados — sin conexión · ${updated}` : data.error ? data.error : `Última actualización: ${updated}`;
+    if (!rows.length) {
+      $('#panelFrameWrap').innerHTML = `<div class="empty-state"><strong>Conexión de datos pendiente</strong><span>${esc(data.error || 'Autoriza la fuente para construir este dashboard sin mostrar el Excel.')}</span><button class="primary-button" data-retry-panel="${key}" type="button">Reintentar conexión</button></div>`;
+      return;
+    }
+    const percent = summary.percent === null ? '—' : `${fmt(summary.percent, 1)}%`;
+    const cards = key === 'acid'
+      ? [['Avance aplicado', percent, 'Desde datos reales'], ['Litros requeridos', summary.totalRequired ?? null, 'L'], ['Litros aplicados', summary.applied ?? null, 'L'], ['Registros', rows.length, 'filas']]
+      : key === 'descole'
+        ? [['Campo descolado', percent, 'Superficie aplicable'], ['Superficie descolada', summary.completedSurface ?? null, 'ha'], ['Superficie considerada', summary.totalSurface ?? null, 'ha'], ['Registros', rows.length, 'filas']]
+        : [['Mediciones', rows.length, 'registros'], ['Última actualización', updated, 'fuente'], ['Sectores', unique(rows.map(rowCode)).length, 'identificados'], ['Estado', 'Activo', 'datos conectados']];
+    const groups = new Map();
+    rows.forEach(row => {
+      const group = field(row, ['caseta', 'equipo', 'sector', 'cuartel']) || rowCode(row);
+      const list = groups.get(String(group)) || [];
+      list.push(row);
+      groups.set(String(group), list);
+    });
+    const bars = [...groups.entries()].slice(0, 12).map(([label, groupRows]) => {
+      const groupSummary = operationalSummary(key, groupRows);
+      const value = key === 'aforo' ? numberOrNull(field(groupRows[0], ['caudal medido', 'caudal', 'cu', 'coeficiente uniformidad'])) : groupSummary.percent;
+      const width = value === null ? 0 : Math.max(2, Math.min(100, Number(value)));
+      return `<div class="native-bar"><span>${esc(label)}</span><div><i style="width:${width}%"></i></div><b>${value === null ? '—' : `${fmt(value, 1)}${key === 'aforo' ? '' : '%'}`}</b></div>`;
+    }).join('');
+    const details = rows.slice(0, 18).map(row => `<article><div><b>${esc(rowCode(row))}</b><small>${esc([field(row, ['caseta']), field(row, ['equipo']), field(row, ['fecha'])].filter(Boolean).join(' · ') || 'Registro conectado')}</small></div><span class="record-state">${esc(field(row, ['estado', 'resultado', 'clasificacion']) || 'Sin estado')}</span></article>`).join('');
+    $('#panelFrameWrap').innerHTML = `<div class="native-dashboard ${key}"><div class="native-kpis">${cards.map(([label, value, unit]) => `<article><span>${label}</span><strong>${typeof value === 'string' ? esc(value) : value === null ? '—' : fmt(value, 1)}</strong><small>${unit}</small></article>`).join('')}</div><section class="native-chart"><header><div><span class="eyebrow">Comparación</span><h3>${key === 'aforo' ? 'Resultados por sector' : 'Avance por grupo'}</h3></div></header><div class="native-bars">${bars || '<p>Sin grupos reconocibles.</p>'}</div></section><section class="native-records"><span class="eyebrow">Detalle</span><h3>Registros de la fuente</h3>${details}</section></div>`;
   }
 
   function rangeFor(period) {
@@ -340,8 +467,8 @@
     const varieties = [...stat.varieties];
     return `<button class="crop-card" data-crop="${key}" style="--accent:${info.accent}" aria-label="Abrir ficha de ${info.name}">
       <img src="../assets/img/portada/${info.image}" alt="Fotografía representativa de ${info.name}" loading="lazy" decoding="async">
-      <span class="content"><span class="eyebrow" style="color:#fff">Cultivo</span><h3>${info.name}</h3><p>${varieties.length ? esc(varieties.slice(0, 3).join(' · ')) : 'Variedades desde la base'}</p>
-      <span class="crop-meta"><span>${stat.count} cuarteles</span><span>${stat.surfaceCount ? formatHa(stat.surface) : 'Sin superficie'}</span>${compact ? '' : '<span>Abrir ficha ›</span>'}</span></span>
+      <span class="content"><span class="eyebrow" style="color:#fff">Ficha técnica</span><h3>${info.name}</h3><p><i>${info.scientific}</i></p>
+      <span class="crop-meta"><span>${varieties.length ? esc(varieties.slice(0, 2).join(' · ')) : 'Contenido agronómico'}</span>${compact ? '' : '<span>Ver ficha técnica ›</span>'}</span></span>
     </button>`;
   }
 
@@ -349,23 +476,40 @@
     const quartersWithArea = state.quarters.filter(quarter => finite(quarter.superficie_ha));
     const surface = quartersWithArea.reduce((total, quarter) => total + Number(quarter.superficie_ha), 0);
     const crops = new Set(state.quarters.map(quarter => cropKey(quarter.cultivo)).filter(key => cropInfo[key]));
-    const configuredProbes = state.probes.filter(probe => probe.estado !== 'sin_configurar');
+    const descole = operationalSummary('descole');
+    const acid = operationalSummary('acid');
     $('#homeKpis').innerHTML = `
-      <article class="kpi primary"><span>Superficie registrada</span><strong>${quartersWithArea.length ? formatHa(surface) : '—'}</strong><small>Base de cuarteles</small></article>
-      <article class="kpi"><span>Cuarteles</span><strong>${state.quarters.length}</strong><small>Activos</small></article>
-      <article class="kpi"><span>Cultivos</span><strong>${crops.size}</strong><small>Registrados</small></article>
-      <article class="kpi"><span>Sondas</span><strong>${configuredProbes.length}</strong><small>Configuradas</small></article>`;
+      <button class="kpi primary kpi-action" data-go="mapa"><span>Superficie registrada</span><strong>${quartersWithArea.length ? formatHa(surface) : '—'}</strong><small>Ver mapa del campo ›</small></button>
+      <button class="kpi kpi-action descole-kpi" data-open-panel="descole"><span>Campo descolado</span><strong>${descole.percent === null ? '—' : `${fmt(descole.percent, 1)}%`}</strong><small>${state.operational.descole?.updatedAt ? 'Ver detalle ›' : 'Conexión pendiente'}</small></button>
+      <button class="kpi kpi-action acid-kpi" data-open-panel="acid"><span>Ácido aplicado</span><strong>${acid.percent === null ? '—' : `${fmt(acid.percent, 1)}%`}</strong><small>${state.operational.acid?.updatedAt ? 'Ver detalle ›' : 'Conexión pendiente'}</small></button>
+      <button class="kpi kpi-action" data-go="cuarteles"><span>Cuarteles</span><strong>${state.quarters.length}</strong><small>${crops.size} cultivos · Ver base ›</small></button>`;
     $('#homeCrops').innerHTML = Object.keys(cropInfo).map(key => cropCard(key, true)).join('');
     $('#cropList').innerHTML = Object.keys(cropInfo).map(key => cropCard(key)).join('');
     $$('[data-crop]').forEach(card => {
       card.onclick = () => {
-        const crop = cropInfo[card.dataset.crop];
-        go('tecnico');
-        $('#technicalSearch').value = crop.name;
-        loadTechnical().then(renderTechnical);
+        openCropDetail(card.dataset.crop);
       };
     });
     renderHomeAlerts();
+  }
+
+  async function openCropDetail(key) {
+    state.selectedCrop = key;
+    if (!state.technicalLoaded) await loadTechnical();
+    renderCropDetail(key);
+    go('fichaCultivo');
+  }
+
+  function renderCropDetail(key) {
+    const info = cropInfo[key];
+    if (!info) return;
+    const rows = state.technical.filter(item => cropKey(item.cultivo) === key);
+    const topics = rows.map(item => {
+      const source = item.fuentes_tecnicas;
+      const sourceText = source ? [source.documento, source.institucion, source.ano, source.pagina_capitulo].filter(Boolean).join(' · ') : 'Fuente pendiente de registro';
+      return `<details class="crop-topic"><summary><span>${esc(item.tema || item.especie_tipo || 'Información técnica')}</span><i>＋</i></summary><div><p>${esc(item.valor_texto || 'Contenido pendiente.')}</p>${item.limitaciones ? `<p class="limitations"><b>Limitaciones:</b> ${esc(item.limitaciones)}</p>` : ''}<small><b>Fuente:</b> ${esc(sourceText)}</small></div></details>`;
+    }).join('');
+    $('#cropDetail').innerHTML = `<div class="crop-detail-hero" style="--accent:${info.accent}"><img src="../assets/img/portada/${info.image}" alt="${info.name}"><div class="crop-detail-overlay"><button class="back-button" data-go="cultivos" aria-label="Volver a cultivos">‹</button><span class="eyebrow">Ficha agronómica</span><h1>${info.name}</h1><p><i>${info.scientific}</i></p></div></div><nav class="topic-index" aria-label="Contenido de la ficha"><span>${rows.length} temas respaldados</span><span>Consulta técnica</span><span>Disponible sin conexión</span></nav><section class="crop-topics">${topics || '<div class="empty-state"><strong>Contenido técnico pendiente</strong><span>No se inventará información para completar esta ficha. Se mostrará cuando la base tenga registros respaldados.</span></div>'}</section>`;
   }
 
   function renderHomeAlerts() {
@@ -471,6 +615,7 @@
     await saveCoreSnapshot();
     $('#syncText').textContent = `Sincronizado · ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
     if (announce) showStatus('Información actualizada.', 'success');
+    loadOperationalData(false);
   }
 
   function renderProfile() {
@@ -792,6 +937,7 @@
       return;
     }
     state.technical = result.data || [];
+    try { localStorage.setItem(TECHNICAL_CACHE, JSON.stringify({ savedAt: new Date().toISOString(), rows: state.technical })); } catch {}
     renderTechnical();
   }
 
@@ -841,6 +987,10 @@
     document.addEventListener('click', event => {
       const nav = event.target.closest('[data-go]');
       if (nav) { event.preventDefault(); go(nav.dataset.go); }
+      const panelShortcut = event.target.closest('[data-open-panel]');
+      if (panelShortcut) { event.preventDefault(); go('paneles'); openOperationalPanel(panelShortcut.dataset.openPanel); }
+      const retry = event.target.closest('[data-retry-panel]');
+      if (retry) loadOperationalData(true);
       handleTechnicalAction(event);
     });
     addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); });
@@ -862,6 +1012,7 @@
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
     $$('.operation-card').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
+    $('#refreshPanel').onclick = () => state.activePanel && loadOperationalData(true);
     $('#moreButton').onclick = () => $('#moreDialog').showModal();
     $('#profileButton').onclick = () => $('#profileDialog').showModal();
     $('#openProfile').onclick = () => { $('#moreDialog').close(); $('#profileDialog').showModal(); };
@@ -898,6 +1049,11 @@
   }
 
   function init() {
+    restorePanelCache();
+    try {
+      const cachedTechnical = JSON.parse(localStorage.getItem(TECHNICAL_CACHE) || '{}');
+      if (Array.isArray(cachedTechnical.rows) && cachedTechnical.rows.length) state.technical = cachedTechnical.rows;
+    } catch {}
     bindEvents();
     setConnection(navigator.onLine);
     $('#greeting').textContent = greeting();
@@ -907,30 +1063,9 @@
     if (!installed) $('#installApp').hidden = false;
     registerServiceWorker();
     updateOfflineQueueState();
-    if (new URLSearchParams(location.search).get('revision') === '1') {
-      state.reviewMode = true;
-      renderHome();
-      renderQuarterFilters();
-      renderQuarters();
-      $('#syncText').textContent = 'Modo revisión · sin datos reales';
-      showStatus('Modo revisión: puedes recorrer el diseño, pero no se leerán ni guardarán datos.', '', 7000);
-      const requested = location.hash.slice(1);
-      go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
-    }
     addEventListener('yoye-auth-ready', async event => {
       state.db = event.detail.client;
       state.session = event.detail.session;
-      state.reviewMode = event.detail.review === true;
-      if (state.reviewMode) {
-        renderHome();
-        renderQuarterFilters();
-        renderQuarters();
-        $('#syncText').textContent = 'Modo revisión · sin datos reales';
-        showStatus('Modo revisión: puedes recorrer el diseño, pero no se leerán ni guardarán datos.', '', 7000);
-        const requested = location.hash.slice(1);
-        go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
-        return;
-      }
       if (!state.db || !state.session) return;
       await restoreCoreSnapshot();
       if (navigator.onLine) await refreshCoreData(false);
