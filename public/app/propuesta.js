@@ -27,21 +27,21 @@
       eyebrow: 'Aplicaciones · Dashboard',
       title: 'Control de ácido peracético',
       description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
-      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU45&headers=1&tqx=out%3Ajson',
+      source: '/api/panels?panel=acid',
       note: 'Dashboard propio calculado desde la base de registros. El Excel no se proyecta.'
     },
     descole: {
       eyebrow: 'Mantención · Dashboard',
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
-      source: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU45&headers=1&tqx=out%3Ajson',
+      source: '/api/panels?panel=descole',
       note: 'Dashboard propio calculado desde el estado de descole y la superficie. El Excel no se proyecta.'
     },
     aforo: {
       eyebrow: 'Uniformidad · Dashboard',
       title: 'Aforo Rinconada',
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
-      source: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC200&headers=1&tqx=out%3Ajson',
+      source: '/api/panels?panel=aforo',
       note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
     },
     probes: {
@@ -340,6 +340,7 @@
     try {
       const json = JSON.parse(text);
       rows = Array.isArray(json) ? json : json.rows || json.data;
+      if (!rows && json.error) throw new Error(json.error);
     } catch { rows = parseGviz(text); }
     if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no entregó filas reconocibles.');
     state.operational[key] = { rows, updatedAt: new Date().toISOString(), cached: false, error: null };
@@ -491,6 +492,10 @@
   }
 
   async function openCropDetail(key) {
+    if (key === 'cerezo') {
+      window.location.href = './fichas/cerezo.html';
+      return;
+    }
     state.selectedCrop = key;
     if (!state.technicalLoaded) await loadTechnical();
     renderCropDetail(key);
