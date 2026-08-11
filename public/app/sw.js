@@ -1,15 +1,15 @@
-const CACHE = 'yoye-mobile-v14';
+const CACHE = 'yoye-mobile-v15';
 const SHELL = [
   './',
   './index.html',
   './propuesta.css?v=20260811-9',
-  './propuesta.js?v=20260811-13',
+  './propuesta.js?v=20260811-15',
   './technical-data.js?v=20260811-7',
-  './panel-snapshot.js?v=20260811-8',
+  './panel-snapshot.js?v=20260811-10',
   './fichas/cerezo.html',
   './manifest.webmanifest',
   '../assets/private-app.css?v=20260811-5',
-  '../assets/shared-auth.js?v=20260811-5',
+  '../assets/shared-auth.js?v=20260811-6',
   '../assets/yoye-logo-green.png',
   '../assets/icons/favicon.svg',
   '../assets/icons/apple-touch-icon.png',
@@ -46,6 +46,15 @@ self.addEventListener('fetch', event => {
       caches.open(CACHE).then(cache => cache.put(event.request, copy));
       return response;
     }).catch(() => caches.match('./index.html')));
+    return;
+  }
+  const isFreshAppFile = url.pathname.endsWith('/propuesta.js') || url.pathname.endsWith('/panel-snapshot.js') || url.pathname.endsWith('/shared-auth.js');
+  if (isFreshAppFile) {
+    event.respondWith(fetch(event.request).then(response => {
+      const copy = response.clone();
+      caches.open(CACHE).then(cache => cache.put(event.request, copy));
+      return response;
+    }).catch(() => caches.match(event.request)));
     return;
   }
   event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {

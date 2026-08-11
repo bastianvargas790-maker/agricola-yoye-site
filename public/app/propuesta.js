@@ -1131,7 +1131,8 @@
     bindEvents();
     setConnection(navigator.onLine);
     $('#greeting').textContent = greeting();
-    $('#today').textContent = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    const todayLabel = $('#today');
+    if (todayLabel) todayLabel.textContent = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
     $('#irrigationDate').value = todayIso();
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     if (!installed) $('#installApp').hidden = false;
