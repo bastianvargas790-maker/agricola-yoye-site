@@ -518,10 +518,6 @@
   }
 
   async function openCropDetail(key) {
-    if (key === 'cerezo') {
-      window.location.href = './fichas/cerezo.html';
-      return;
-    }
     state.selectedCrop = key;
     if (!state.technicalLoaded) await loadTechnical();
     renderCropDetail(key);
@@ -531,14 +527,17 @@
   function renderCropDetail(key) {
     const info = cropInfo[key];
     if (!info) return;
-    let rows = state.technical.filter(item => cropKey(item.cultivo) === key);
-    if (!rows.length) rows = Object.entries(globalThis.YOYE_TECHNICAL_FALLBACK?.[key] || {}).map(([tema, valor_texto], index) => ({ id: `base-${key}-${index}`, cultivo: key, tema, valor_texto, fuentes_tecnicas: { documento: 'Ficha técnica Agrícola Yoye', institucion: 'Biblioteca interna del campo' } }));
-    const topics = rows.map(item => {
-      const source = item.fuentes_tecnicas;
-      const sourceText = source ? [source.documento, source.institucion, source.ano, source.pagina_capitulo].filter(Boolean).join(' · ') : 'Fuente pendiente de registro';
-      return `<details class="crop-topic"><summary><span>${esc(item.tema || item.especie_tipo || 'Información técnica')}</span><i>＋</i></summary><div><p>${esc(item.valor_texto || 'Contenido pendiente.')}</p>${item.limitaciones ? `<p class="limitations"><b>Limitaciones:</b> ${esc(item.limitaciones)}</p>` : ''}<small><b>Fuente:</b> ${esc(sourceText)}</small></div></details>`;
+    const guide = globalThis.YOYE_CROP_GUIDES?.[key];
+    if (!guide) return;
+    const actions = text => text.length < 110 ? '' : `<span class="guide-actions"><button data-guide-read aria-label="Reproducir" title="Reproducir">▶</button><button data-guide-copy aria-label="Copiar" title="Copiar">⧉</button></span>`;
+    const stages = guide.stages.map((stage, index) => {
+      const text = `${stage.name}. Objetivo: ${stage.objective}. Nutrientes relevantes: ${stage.nutrients}. Revisar: ${stage.observe}. Alertas: ${stage.alert}`;
+      return `<details class="stage-card" ${index === 0 ? 'open' : ''}><summary><span class="stage-visual">${stage.icon}</span><span><small>Etapa ${index + 1}</small><b>${esc(stage.name)}</b></span><i>＋</i></summary><div class="stage-body" data-guide-text="${esc(text)}"><p><b>Objetivo fisiológico</b>${esc(stage.objective)}</p><p><b>Nutrientes relevantes</b>${esc(stage.nutrients)}</p><p><b>Qué observar</b>${esc(stage.observe)}</p><p class="stage-alert"><b>Atención</b>${esc(stage.alert)}</p>${actions(text)}</div></details>`;
     }).join('');
-    $('#cropDetail').innerHTML = `<div class="crop-detail-hero" style="--accent:${info.accent}"><img src="../assets/img/portada/${info.image}" alt="${info.name}"><div class="crop-detail-overlay"><button class="back-button" data-go="cultivos" aria-label="Volver a cultivos">‹</button><span class="eyebrow">Ficha agronómica</span><h1>${info.name}</h1><p><i>${info.scientific}</i></p></div></div><nav class="topic-index" aria-label="Contenido de la ficha"><span>${rows.length} temas respaldados</span><span>Consulta técnica</span><span>Disponible sin conexión</span></nav><section class="crop-topics">${topics || '<div class="empty-state"><strong>Contenido técnico pendiente</strong><span>No se inventará información para completar esta ficha. Se mostrará cuando la base tenga registros respaldados.</span></div>'}</section>`;
+    const nutrients = guide.nutrients.map(item => { const text = `${item.name}. Función: ${item.role}. Momento: ${item.moment}. Precaución: ${item.risk}`; return `<article class="nutrient-card" data-guide-text="${esc(text)}"><span>${esc(item.symbol)}</span><div><h3>${esc(item.name)}</h3><p>${esc(item.role)}</p><small><b>Momento/criterio:</b> ${esc(item.moment)}</small><small><b>Precaución:</b> ${esc(item.risk)}</small></div>${actions(text)}</article>`; }).join('');
+    const diagnosis = guide.diagnosis.map(item => `<details class="diagnosis-row"><summary><span>◉</span><b>${esc(item[0])}</b><i>＋</i></summary><div><p><b>Separar causas:</b> ${esc(item[1])}</p><p><b>Confirmar:</b> ${esc(item[2])}</p></div></details>`).join('');
+    const calendar = guide.calendar.map(item => `<article><b>${esc(item[0])}</b><span>${esc(item[1])}</span></article>`).join('');
+    $('#cropDetail').innerHTML = `<div class="crop-detail-hero" style="--accent:${info.accent}"><img src="../assets/img/portada/${info.image}" alt="${info.name}"><div class="crop-detail-overlay"><button class="back-button" data-go="cultivos" aria-label="Volver a cultivos">‹</button><span class="eyebrow">Ficha agronómica interactiva</span><h1>${info.name}</h1><p><i>${info.scientific}</i></p></div></div><nav class="guide-nav"><a href="#guide-stages">Ciclo</a><a href="#guide-nutrition">Nutrición</a><a href="#guide-diagnosis">Diagnóstico</a><a href="#guide-calendar">Calendario</a></nav><section class="guide-intro" data-guide-text="${esc(guide.summary)}"><span class="guide-leaf">♧</span><div><span class="eyebrow">Lectura por etapa</span><h2>Del ciclo a la decisión</h2><p>${esc(guide.summary)}</p></div>${actions(guide.summary)}</section><section class="guide-section" id="guide-stages"><div class="guide-heading"><span class="eyebrow">Ciclo del cultivo</span><h2>Línea fenológica</h2><p>Toca cada etapa para abrir sus objetivos, nutrientes y alertas.</p></div><div class="stage-timeline">${stages}</div></section><section class="guide-section" id="guide-nutrition"><div class="guide-heading"><span class="eyebrow">Nutrición</span><h2>Macro y micronutrientes</h2><p>Función, momento de relevancia y riesgo de desequilibrio.</p></div><div class="nutrient-grid">${nutrients}</div><p class="guide-warning">${esc(guide.warning)}</p></section><section class="guide-section" id="guide-diagnosis"><div class="guide-heading"><span class="eyebrow">Diagnóstico</span><h2>Observar, contrastar y confirmar</h2><p>Un síntoma orienta hipótesis; no confirma por sí solo una carencia.</p></div><div class="diagnosis-list">${diagnosis}</div></section><section class="guide-section" id="guide-calendar"><div class="guide-heading"><span class="eyebrow">Temporada</span><h2>Calendario orientativo</h2><p>Ajustar a la fenología observada, variedad y temporada de Cuncumén.</p></div><div class="season-calendar">${calendar}</div></section>`;
   }
 
   function renderHomeAlerts() {
@@ -997,6 +996,15 @@
   }
 
   function handleTechnicalAction(event) {
+    const guideCopy = event.target.closest('[data-guide-copy]');
+    const guideRead = event.target.closest('[data-guide-read]');
+    if (guideCopy || guideRead) {
+      const container = event.target.closest('[data-guide-text]');
+      const text = container?.dataset.guideText || '';
+      if (guideCopy) navigator.clipboard?.writeText(text).then(() => showStatus('Contenido técnico copiado.', 'success'));
+      if (guideRead) speakTechnicalText(text, guideRead);
+      return;
+    }
     const copyButton = event.target.closest('[data-copy-technical]');
     const readButton = event.target.closest('[data-read-technical]');
     const id = copyButton?.dataset.copyTechnical || readButton?.dataset.readTechnical;
@@ -1004,17 +1012,27 @@
     const item = state.technical.find(row => String(row.id) === String(id));
     if (!item) return;
     if (copyButton) navigator.clipboard?.writeText(item.valor_texto).then(() => showStatus('Contenido técnico copiado.', 'success'));
-    if (readButton) {
+    if (readButton) speakTechnicalText(item.valor_texto, readButton);
+  }
+
+  function speakTechnicalText(text, button) {
+      if (speechSynthesis.speaking && button?.dataset.playing === 'true') {
+        speechSynthesis.cancel();
+        button.dataset.playing = 'false'; button.textContent = '▶';
+        return;
+      }
       speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(item.valor_texto);
+      $$('[data-guide-read], [data-read-technical]').forEach(item => { item.dataset.playing = 'false'; item.textContent = '▶'; });
+      const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'es-CL';
       utterance.rate = .94;
       utterance.pitch = .92;
       const voices = speechSynthesis.getVoices();
       const spanish = voices.filter(voice => /^es(?:-|_)/i.test(voice.lang));
       utterance.voice = spanish.find(voice => /jorge|diego|pablo|carlos|miguel|antonio|andrés|andres|male|hombre/i.test(voice.name)) || spanish.find(voice => /es[-_]CL/i.test(voice.lang)) || spanish[0] || null;
+      utterance.onend = utterance.onerror = () => { if (button) { button.dataset.playing = 'false'; button.textContent = '▶'; } };
+      if (button) { button.dataset.playing = 'true'; button.textContent = 'Ⅱ'; }
       speechSynthesis.speak(utterance);
-    }
   }
 
   function bindEvents() {
