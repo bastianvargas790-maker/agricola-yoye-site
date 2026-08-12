@@ -44,13 +44,12 @@
       source: '/api/panels?panel=aforo',
       note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
     },
-    probes: {
-      eyebrow: 'Sondas · Grafana',
-      title: 'Resumen de suelo',
-      description: 'Humedad, temperatura y conductividad eléctrica del suelo desde el panel proporcionado por Grafana.',
+    calicatas: {
+      eyebrow: 'Suelo · Registro de calicatas',
+      title: 'Registro de calicatas',
+      description: 'Seguimiento de humedad, conductividad eléctrica y temperatura del suelo por calicata y profundidad.',
       source: null,
-      external: 'https://agricolayoye.ag247.cl/d/Gap4VTcGFS/resumen-suelo-celular?orgId=1&refresh=2h',
-      note: 'Grafana actualmente bloquea la vista embebida. El acceso directo conserva la sesión del proveedor y evita mostrar un panel roto.'
+      note: 'Apartado preparado. La base se conectará después de confirmar sus hojas, columnas, tipos de datos y fórmulas.'
     }
   };
 
@@ -424,7 +423,7 @@
       }
     }));
     renderHome();
-    if (render && state.activePanel && state.activePanel !== 'probes') renderNativePanel(state.activePanel);
+    if (render && state.activePanel && state.activePanel !== 'calicatas') renderNativePanel(state.activePanel);
   }
 
   function openOperationalPanel(key) {
@@ -437,12 +436,11 @@
     $('#panelNote').textContent = panel.note;
     state.activePanel = key;
     const external = $('#openExternalPanel');
-    external.href = panel.external;
-    external.hidden = key !== 'probes';
-    $('#refreshPanel').hidden = key === 'probes';
-    if (key === 'probes') {
-      external.hidden = false;
-      $('#panelFrameWrap').innerHTML = `<div class="panel-placeholder"><span class="operation-icon" aria-hidden="true">≈</span><b>Grafana requiere apertura segura</b><span>El servidor de sondas impide su proyección dentro de otra página. Puedes abrir el dashboard original conservando la sesión del proveedor.</span><a class="primary-button" href="${panel.external}" target="_blank" rel="noopener noreferrer">Abrir Sondas Grafana ↗</a></div>`;
+    external.removeAttribute('href');
+    external.hidden = true;
+    $('#refreshPanel').hidden = key === 'calicatas';
+    if (key === 'calicatas') {
+      $('#panelFrameWrap').innerHTML = `<div class="calicata-dashboard"><section class="calicata-intro"><span class="operation-icon" aria-hidden="true">⌑</span><div><small>BASE DE DATOS PENDIENTE</small><b>Panel preparado para enlazar el archivo</b><p>Cuando exista la base, esta vista mostrará los registros reales por cuartel, calicata, fecha y profundidad.</p></div></section><div class="calicata-metrics"><article><span>Humedad</span><strong>H</strong><small>Porcentaje · %</small></article><article><span>Conductividad eléctrica</span><strong>CE</strong><small>mS/cm</small></article><article><span>Temperatura</span><strong>T</strong><small>Grados Celsius · °C</small></article></div><section class="calicata-future"><span class="eyebrow">Proyección futura</span><h3>Qué mostrará este dashboard</h3><div><span>✓ Evolución por profundidad</span><span>✓ Comparación entre calicatas</span><span>✓ Última lectura registrada</span><span>✓ Alertas según criterios confirmados</span></div><p>No se mostrarán valores, rangos ni alertas hasta revisar y aprobar la estructura del archivo maestro.</p></section></div>`;
       return;
     }
     renderNativePanel(key);

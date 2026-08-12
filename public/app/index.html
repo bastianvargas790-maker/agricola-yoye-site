@@ -13,14 +13,14 @@
   <link rel="icon" href="../assets/icons/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/private-app.css?v=20260811-5">
-  <link rel="stylesheet" href="propuesta.css?v=20260812-12">
+  <link rel="stylesheet" href="propuesta.css?v=20260812-13">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
   <script src="vendor/chart.umd.js?v=4.5.0"></script>
   <script defer src="../assets/shared-auth.js?v=20260811-6"></script>
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
-  <script defer src="propuesta.js?v=20260812-16"></script>
+  <script defer src="propuesta.js?v=20260812-17"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -157,12 +157,12 @@
         <button class="operation-card acid" data-panel="acid" role="listitem"><span class="operation-icon" aria-hidden="true">◌</span><span><small>Aplicaciones</small><b>Ácido peracético</b><em>Aplicado, pendiente y consumo</em></span><i>›</i></button>
         <button class="operation-card descole" data-panel="descole" role="listitem"><span class="operation-icon" aria-hidden="true">⌁</span><span><small>Mantención</small><b>Descoles</b><em>Avance y estado por sector</em></span><i>›</i></button>
         <button class="operation-card aforo" data-panel="aforo" role="listitem"><span class="operation-icon" aria-hidden="true">◫</span><span><small>Uniformidad</small><b>Aforo Rinconada</b><em>CU, presión y sectores críticos</em></span><i>›</i></button>
-        <button class="operation-card probes" data-panel="probes" role="listitem"><span class="operation-icon" aria-hidden="true">≈</span><span><small>Monitoreo del suelo</small><b>Sondas Grafana</b><em>Humedad, temperatura y C.E.</em></span><i>›</i></button>
+        <button class="operation-card calicatas" data-panel="calicatas" role="listitem"><span class="operation-icon" aria-hidden="true">⌑</span><span><small>Monitoreo del suelo</small><b>Registro de calicatas</b><em>H %, CE mS/cm y T °C</em></span><i>›</i></button>
       </div>
       <article class="panel-viewer" id="panelViewer" aria-live="polite">
-        <header><div><span class="eyebrow" id="panelEyebrow">Panel nativo</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige Ácido, Descoles, Aforo o Sondas para revisar información.</p></div><button class="secondary-button" id="refreshPanel" type="button" hidden>↻ Actualizar datos</button><a class="secondary-button" id="openExternalPanel" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir fuente ↗</a></header>
+        <header><div><span class="eyebrow" id="panelEyebrow">Panel nativo</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige el Dashboard general, Ácido, Descoles, Aforo o Calicatas.</p></div><button class="secondary-button" id="refreshPanel" type="button" hidden>↻ Actualizar datos</button><a class="secondary-button" id="openExternalPanel" target="_blank" rel="noopener noreferrer" hidden>Abrir fuente ↗</a></header>
         <div class="panel-frame-wrap" id="panelFrameWrap"><div class="empty-state"><strong>Paneles listos para revisar</strong><span>En celular se adaptan al ancho disponible; en escritorio aprovechan una vista amplia.</span></div></div>
-        <p class="embed-note" id="panelNote">Los accesos conservan la autenticación de Google o Grafana. La aplicación no almacena contraseñas.</p>
+        <p class="embed-note" id="panelNote">Los dashboards se construyen desde fuentes confirmadas y no modifican las bases originales.</p>
       </article>
     </section>
   </main>
