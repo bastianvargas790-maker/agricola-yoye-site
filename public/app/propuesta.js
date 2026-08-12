@@ -71,7 +71,8 @@
     generalDays: 'season',
     formStep: 1,
     installPrompt: null,
-    currentView: 'inicio'
+    currentView: 'inicio',
+    editingQuarter: null
   };
 
   const OFFLINE_DB = 'yoye-offline-v1';
@@ -662,14 +663,83 @@
       const info = cropInfo[cropKey(quarter.cultivo)] || { accent: '#6f8d70' };
       const probe = probeByQuarter.get(String(quarter.id));
       const complete = Boolean(quarter.cultivo && quarter.variedad && finite(quarter.superficie_ha));
-      return `<button class="quarter-card" data-quarter="${esc(quarter.id)}" style="--accent:${info.accent}" aria-label="Abrir dashboard del cuartel ${esc(quarter.codigo)}">
-        <header><div><span class="eyebrow">${esc(quarter.cultivo || 'Sin cultivo')}</span><h3>${esc(quarter.codigo || 'Sin código')}</h3></div><span class="state ${complete ? '' : 'incomplete'}">${complete ? 'Activo' : 'Incompleto'}</span></header>
-        <p>${esc(quarter.variedad || 'Variedad sin información')}</p>
+      return `<article class="quarter-card" style="--accent:${info.accent}">
+        <header><div><span class="eyebrow">${esc(quarter.cultivo || 'Sin cultivo')}</span><h3>${esc(quarter.codigo || 'Sin código')}</h3></div><div class="quarter-card-status"><span class="state ${complete ? '' : 'incomplete'}">${complete ? 'Activo' : 'Incompleto'}</span><button class="quarter-edit-button" data-edit-quarter="${esc(quarter.id)}" type="button" aria-label="Editar cuartel ${esc(quarter.codigo)}">Editar</button></div></header>
+        <button class="quarter-card-main" data-quarter="${esc(quarter.id)}" type="button" aria-label="Abrir dashboard del cuartel ${esc(quarter.codigo)}"><p>${esc(quarter.variedad || 'Variedad sin información')}</p>
         <div class="quarter-data"><span>Superficie<b>${formatHa(quarter.superficie_ha)}</b></span><span>Caseta<b>${esc(quarter.caseta || '—')}</b></span><span>Equipo<b>${esc(quarter.equipo || '—')}</b></span></div>
-        <div class="quarter-footer"><span>${probe ? `Sonda ${esc(probe.identificador || 'configurada')}` : 'Sin sonda'}</span><span>${quarter.actualizado_en ? `Actualizado ${dateLabel(quarter.actualizado_en.slice(0, 10))}` : 'Sin fecha de actualización'}</span></div>
-      </button>`;
+        <div class="quarter-footer"><span>${probe ? `Sonda ${esc(probe.identificador || 'configurada')}` : 'Sin sonda'}</span><span>${quarter.actualizado_en ? `Actualizado ${dateLabel(quarter.actualizado_en.slice(0, 10))}` : 'Sin fecha de actualización'}</span></div></button>
+      </article>`;
     }).join('') : '<div class="empty-state"><strong>Sin resultados</strong><span>Prueba con otros filtros o términos de búsqueda.</span></div>';
     $$('[data-quarter]').forEach(card => { card.onclick = () => openDashboard(card.dataset.quarter); });
+    $$('[data-edit-quarter]').forEach(button => { button.onclick = () => openQuarterEditor(button.dataset.editQuarter); });
+  }
+
+  const quarterFieldLabels = {
+    codigo: 'Código del cuartel', cultivo: 'Cultivo', variedad: 'Variedad', portainjerto: 'Portainjerto', caseta: 'Caseta', equipo: 'Equipo', superficie_ha: 'Superficie (ha)', marco_plantacion: 'Marco de plantación', ano_plantacion: 'Año de plantación', edad: 'Edad', tipo_suelo: 'Tipo de suelo', textura_suelo: 'Textura del suelo', profundidad_efectiva_cm: 'Profundidad efectiva (cm)', sistema_riego: 'Sistema de riego', lineas_riego: 'Cantidad de líneas de riego', cantidad_lineas_riego: 'Cantidad de líneas de riego', emisores_por_planta: 'Emisores por planta', distancia_emisores_m: 'Distancia entre emisores (m)', espaciamiento_emisores_m: 'Distancia entre emisores (m)', caudal_emisor_l_h: 'Caudal del emisor (L/h)', precipitacion_mm_h: 'Precipitación (mm/h)', presion_bar: 'Presión (bar)', volumen_m3: 'Volumen (m³)', volumen_sector_m3: 'Volumen del sector (m³)', tiene_sonda: 'Tiene sonda', estado_fenologico: 'Estado fenológico', estado: 'Estado', observaciones: 'Observaciones', activo: 'Registro activo', id: 'Identificador interno', creado_en: 'Fecha de creación', actualizado_en: 'Última actualización'
+  };
+  const protectedQuarterFields = new Set(['id', 'creado_en', 'created_at', 'actualizado_en', 'updated_at', 'activo']);
+  const numericQuarterPattern = /(ha|mm|cm|metros?|distancia|espaciamiento|caudal|presion|volumen|lineas|emisores|edad|ano|año|precipitacion)/i;
+
+  function quarterFieldLabel(key) {
+    return quarterFieldLabels[key] || key.replaceAll('_', ' ').replace(/^./, character => character.toUpperCase());
+  }
+
+  function quarterFieldControl(key, value) {
+    const protectedField = protectedQuarterFields.has(key);
+    const label = quarterFieldLabel(key);
+    const fieldType = value === null ? 'Sin dato' : Array.isArray(value) ? 'Lista' : typeof value === 'boolean' ? 'Sí/No' : typeof value === 'number' ? 'Número' : 'Texto';
+    if (typeof value === 'boolean') return `<label><span>${esc(label)} <small class="field-type">${fieldType}${protectedField ? ' · protegido' : ''}</small></span><select data-quarter-field="${esc(key)}" data-kind="boolean" ${protectedField ? 'disabled' : ''}><option value="true" ${value ? 'selected' : ''}>Sí</option><option value="false" ${!value ? 'selected' : ''}>No</option></select></label>`;
+    const stringValue = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    const isLong = /observ|descripcion|nota|suelo|problema|detalle/i.test(key) || stringValue.length > 100;
+    const numeric = typeof value === 'number' || (value === null && numericQuarterPattern.test(key));
+    const input = isLong
+      ? `<textarea data-quarter-field="${esc(key)}" data-kind="text" ${protectedField ? 'disabled' : ''}>${esc(stringValue)}</textarea>`
+      : `<input data-quarter-field="${esc(key)}" data-kind="${numeric ? 'number' : 'text'}" type="${numeric ? 'number' : 'text'}" ${numeric ? 'step="any" inputmode="decimal"' : ''} value="${esc(stringValue)}" ${protectedField ? 'disabled' : ''}>`;
+    return `<label class="${isLong ? 'wide' : ''}"><span>${esc(label)} <small class="field-type">${fieldType}${protectedField ? ' · protegido' : ''}</small></span>${input}</label>`;
+  }
+
+  function openQuarterEditor(id) {
+    const quarter = state.quarters.find(item => String(item.id) === String(id));
+    if (!quarter) return;
+    state.editingQuarter = quarter;
+    $('#quarterEditTitle').textContent = `Editar ${quarter.codigo || 'cuartel'}`;
+    $('#quarterEditMessage').textContent = '';
+    $('#quarterEditMessage').className = 'form-message';
+    $('#quarterEditConfirm').checked = false;
+    const probe = state.probes.find(item => String(item.cuartel_id) === String(quarter.id));
+    $('#quarterSchema').innerHTML = Object.entries(quarter).map(([key, value]) => quarterFieldControl(key, value)).join('') + `<div class="related-field"><b>Sonda relacionada:</b> ${probe ? esc(probe.identificador || 'Sí, configurada en la tabla Sondas') : 'No existe una sonda relacionada'}${Object.prototype.hasOwnProperty.call(quarter, 'tiene_sonda') ? ' · El campo “Tiene sonda” puede editarse arriba.' : ' · Este dato pertenece a la tabla Sondas y no se modificará desde esta ficha.'}</div>`;
+    $('#quarterEditDialog').showModal();
+  }
+
+  async function saveQuarterChanges(event) {
+    event.preventDefault();
+    const quarter = state.editingQuarter;
+    const message = $('#quarterEditMessage');
+    if (!quarter || !$('#quarterEditConfirm').checked) { message.textContent = 'Confirma la revisión antes de guardar.'; message.className = 'form-message error'; return; }
+    const changes = {};
+    $$('[data-quarter-field]', $('#quarterSchema')).forEach(control => {
+      if (control.disabled) return;
+      const key = control.dataset.quarterField;
+      let value = control.value.trim();
+      if (control.dataset.kind === 'boolean') value = value === 'true';
+      else if (control.dataset.kind === 'number') value = value === '' ? null : Number(value);
+      else value = value === '' ? null : value;
+      const original = quarter[key];
+      if (JSON.stringify(value) !== JSON.stringify(original)) changes[key] = value;
+    });
+    if (!Object.keys(changes).length) { message.textContent = 'No hay cambios para guardar.'; message.className = 'form-message'; return; }
+    const saveButton = $('#saveQuarterEdit');
+    saveButton.disabled = true;
+    message.textContent = 'Guardando cambios…'; message.className = 'form-message';
+    const result = await state.db.from('cuarteles').update(changes).eq('id', quarter.id).select('*').single();
+    saveButton.disabled = false;
+    if (result.error) { console.error(result.error); message.textContent = 'No fue posible guardar. Revisa tus permisos o el formato de los datos.'; message.className = 'form-message error'; return; }
+    const index = state.quarters.findIndex(item => String(item.id) === String(quarter.id));
+    if (index >= 0) state.quarters[index] = result.data;
+    state.editingQuarter = result.data;
+    renderHome(); renderQuarterFilters(); renderQuarters(); await saveCoreSnapshot();
+    message.textContent = 'Cuartel actualizado correctamente.'; message.className = 'form-message success';
+    setTimeout(() => $('#quarterEditDialog').close(), 900);
   }
 
   async function refreshCoreData(announce = false) {
@@ -1124,6 +1194,8 @@
     $('#prevStep').onclick = () => setFormStep(state.formStep - 1);
     $('#cancelIrrigation').onclick = () => { resetIrrigationForm(); go('inicio'); };
     $('#irrigationForm').onsubmit = saveIrrigation;
+    $('#quarterEditForm').onsubmit = saveQuarterChanges;
+    $('#cancelQuarterEdit').onclick = () => $('#quarterEditDialog').close();
     $('#syncOfflineQueue').onclick = () => syncPendingIrrigations(true);
     $('#irrigationEto').addEventListener('input', calculateEtc);
     $('#irrigationKc').addEventListener('input', calculateEtc);

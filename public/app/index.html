@@ -13,14 +13,14 @@
   <link rel="icon" href="../assets/icons/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/private-app.css?v=20260811-5">
-  <link rel="stylesheet" href="propuesta.css?v=20260812-13">
+  <link rel="stylesheet" href="propuesta.css?v=20260812-14">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
   <script src="vendor/chart.umd.js?v=4.5.0"></script>
   <script defer src="../assets/shared-auth.js?v=20260811-6"></script>
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
-  <script defer src="propuesta.js?v=20260812-17"></script>
+  <script defer src="propuesta.js?v=20260812-18"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -180,5 +180,6 @@
   <dialog id="profileDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Mi perfil</span><h2 id="profileName">Bastián Vargas</h2><dl class="profile-data"><div><dt>Cargo</dt><dd id="profileJob">Jefe de riego</dd></div><div><dt>Correo</dt><dd id="profileEmail">—</dd></div><div><dt>Permisos</dt><dd id="profileRole">—</dd></div></dl><div class="profile-options"><button id="passwordReset" type="button">Cambiar contraseña <span>›</span></button><button id="signOut" type="button">Cerrar sesión <span>›</span></button></div><p id="profileMessage" role="status"></p></dialog>
   <dialog id="emailDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Cuenta</span><h2>Cambiar correo</h2><label>Nuevo correo electrónico<input id="newEmail" type="email" inputmode="email" autocomplete="email" placeholder="nombre@empresa.cl"></label><button class="primary-button full" id="saveEmail" type="button">Solicitar cambio</button><p id="emailMessage" role="status"></p></dialog>
   <dialog id="helpDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Ayuda / Sugerencias</span><h2>¿Qué necesitas revisar?</h2><label>Nota, duda o detalle<textarea id="helpNote" rows="6" maxlength="1200" placeholder="Describe el cuartel, pantalla o dato que necesitas revisar…"></textarea></label><button class="primary-button full" id="saveHelpNote" type="button">Guardar nota en este dispositivo</button><p id="helpMessage" role="status"></p></dialog>
+  <dialog id="quarterEditDialog" class="quarter-edit-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Base del cuartel</span><h2 id="quarterEditTitle">Editar cuartel</h2><p class="dialog-intro">Modifica los parámetros existentes sin eliminar ni volver a crear el sector.</p><form id="quarterEditForm"><div class="quarter-schema" id="quarterSchema"></div><label class="confirmation"><input id="quarterEditConfirm" type="checkbox" required><span>Confirmo que revisé los datos y deseo actualizar este cuartel.</span></label><div class="dialog-actions"><button class="secondary-button" id="cancelQuarterEdit" type="button">Cancelar</button><button class="primary-button" id="saveQuarterEdit" type="submit">Guardar cambios</button></div><p id="quarterEditMessage" class="form-message" role="status" aria-live="polite"></p></form></dialog>
 </body>
 </html>
