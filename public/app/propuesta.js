@@ -291,7 +291,12 @@
   };
   const statusText = (row, key = state.activePanel) => normal(field(row, key === 'descole' ? ['estado descole'] : key === 'acid' ? ['estado aplicacion', 'estado de aplicacion'] : ['clasificacion', 'estado', 'resultado']));
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
-  const rowCode = row => field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']) || 'Sin identificación';
+  const rowCode = row => {
+    const rawCode = field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']);
+    if (rawCode === null || rawCode === undefined || String(rawCode).trim() === '') return 'Sin identificación';
+    const code = String(rawCode).trim();
+    return /^C\s*-/i.test(code) ? code.replace(/^C\s*-/i, 'C-') : `C-${code}`;
+  };
   const plainNoApply = status => status === 'no aplica';
   const plantingResolved = status => /no aplica plantacion nueva/.test(status);
   const completed = status => plantingResolved(status) || (/aplicad|descolad|complet|realizad|terminad/.test(status) && !/sin aplic/.test(status));
