@@ -13,13 +13,14 @@
   <link rel="icon" href="../assets/icons/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/private-app.css?v=20260811-5">
-  <link rel="stylesheet" href="propuesta.css?v=20260811-11">
+  <link rel="stylesheet" href="propuesta.css?v=20260812-12">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
+  <script src="vendor/chart.umd.js?v=4.5.0"></script>
   <script defer src="../assets/shared-auth.js?v=20260811-6"></script>
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
-  <script defer src="propuesta.js?v=20260811-15"></script>
+  <script defer src="propuesta.js?v=20260812-16"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -87,6 +88,7 @@
       <div class="page-heading"><span class="eyebrow">Dashboard general</span><h1>Estado del campo</h1><p>Indicadores resumidos de la temporada y calidad de los registros.</p></div>
       <div class="period-tabs" id="generalPeriods" aria-label="Periodo del dashboard general"><button data-general-days="30">30 días</button><button class="active" data-general-days="season">Temporada</button></div>
       <div class="kpi-grid wide" id="generalKpis"></div>
+      <article class="panel donut-panel"><div class="panel-title"><div><span class="eyebrow">Indicador principal</span><h2>Estado del aporte hídrico</h2></div><span class="unit">registros</span></div><div class="donut-layout"><div class="donut-canvas"><canvas id="generalDonut" aria-label="Distribución general del aporte hídrico" role="img"></canvas><div class="donut-center"><strong id="generalDonutPercent">—</strong><span>en rango</span></div></div><div class="donut-legend" id="generalDonutLegend"></div></div><p class="chart-summary">Clasificación visual de registros con ETc y aporte disponibles. No reemplaza el diagnóstico agronómico.</p></article>
       <div class="dashboard-grid">
         <article class="panel"><div class="panel-title"><div><span class="eyebrow">Composición</span><h2>Superficie por cultivo</h2></div><span class="unit">ha</span></div><div id="surfaceBars" class="horizontal-bars"></div></article>
         <article class="panel"><div class="panel-title"><div><span class="eyebrow">Demanda y aporte</span><h2>Acumulados del periodo</h2></div><span class="unit">mm</span></div><div id="generalWaterBars" class="summary-bars"></div><p class="chart-summary" id="generalSummary"></p></article>
@@ -100,6 +102,7 @@
       <div class="period-tabs" aria-label="Periodo"><button data-days="7">7 días</button><button class="active" data-days="30">30 días</button><button data-days="month">Mes</button><button data-days="season">Temporada</button></div>
       <p class="data-note" id="dashboardRange">Los indicadores se calculan únicamente con registros disponibles.</p>
       <div class="metric-scroll" id="dashboardKpis"></div>
+      <article class="panel donut-panel"><div class="panel-title"><div><span class="eyebrow">Indicador principal</span><h2>Estado del aporte del cuartel</h2></div><span class="unit">registros</span></div><div class="donut-layout"><div class="donut-canvas"><canvas id="quarterDonut" aria-label="Distribución del aporte hídrico del cuartel" role="img"></canvas><div class="donut-center"><strong id="quarterDonutPercent">—</strong><span>en rango</span></div></div><div class="donut-legend" id="quarterDonutLegend"></div></div><p class="chart-summary">En rango: aporte total entre 90% y 110% de la ETc registrada.</p></article>
       <div class="dashboard-grid">
         <article class="panel chart-panel"><div class="panel-title"><div><span class="eyebrow">Demanda y aporte</span><h2>Balance en milímetros</h2></div><span class="unit">mm</span></div><div class="chart" id="dashboardChart"><div class="empty-state"><strong>Sin cuartel seleccionado</strong><span>Los gráficos nunca comparan horas con milímetros.</span></div></div><p class="chart-summary" id="chartSummary">Alternativa textual del gráfico disponible aquí.</p></article>
         <article class="panel"><div class="panel-title"><div><span class="eyebrow">Ejecución</span><h2>Programado y real</h2></div></div><div id="executionChart" class="comparison-list"></div></article>
@@ -148,8 +151,9 @@
     </section>
 
     <section class="view" id="paneles" data-title="Paneles operacionales">
-      <div class="page-heading"><span class="eyebrow">Control en una sola pantalla</span><h1>Paneles operacionales</h1><p>Visualiza únicamente los dashboards de trabajo. Las bases y hojas auxiliares permanecen fuera de esta vista.</p></div>
+      <div class="page-heading"><span class="eyebrow">Control en una sola pantalla</span><h1>Dashboards</h1><p>Accede en un toque a todos los paneles disponibles. Las bases y hojas auxiliares permanecen fuera de esta vista.</p></div>
       <div class="operations-grid" role="list">
+        <button class="operation-card general" data-go="general" role="listitem"><span class="operation-icon" aria-hidden="true">⌁</span><span><small>Temporada</small><b>Dashboard general</b><em>Riego, ETc y estado del campo</em></span><i>›</i></button>
         <button class="operation-card acid" data-panel="acid" role="listitem"><span class="operation-icon" aria-hidden="true">◌</span><span><small>Aplicaciones</small><b>Ácido peracético</b><em>Aplicado, pendiente y consumo</em></span><i>›</i></button>
         <button class="operation-card descole" data-panel="descole" role="listitem"><span class="operation-icon" aria-hidden="true">⌁</span><span><small>Mantención</small><b>Descoles</b><em>Avance y estado por sector</em></span><i>›</i></button>
         <button class="operation-card aforo" data-panel="aforo" role="listitem"><span class="operation-icon" aria-hidden="true">◫</span><span><small>Uniformidad</small><b>Aforo Rinconada</b><em>CU, presión y sectores críticos</em></span><i>›</i></button>
@@ -167,12 +171,14 @@
     <button class="active" data-go="inicio"><span aria-hidden="true">⌂</span><b>Inicio</b></button>
     <button data-go="cuarteles"><span aria-hidden="true">▦</span><b>Cuarteles</b></button>
     <button class="nav-primary" data-go="riego"><span aria-hidden="true">＋</span><b>Riego</b></button>
-    <button data-go="general"><span aria-hidden="true">⌁</span><b>Dashboard</b></button>
+    <button data-go="paneles"><span aria-hidden="true">⌁</span><b>Dashboard</b></button>
     <button id="moreButton" type="button"><span aria-hidden="true">•••</span><b>Más</b></button>
   </nav>
 
-  <dialog id="moreDialog" class="sheet-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Navegación</span><h2>Más opciones</h2><div class="sheet-grid"><button data-go="paneles">◫ <span><b>Paneles</b><small>Ácido, aforo y sondas</small></span></button><button data-go="cultivos">♧ <span><b>Cultivos</b><small>Fichas técnicas</small></span></button><button data-go="tecnico">≡ <span><b>Biblioteca</b><small>Fuentes técnicas</small></span></button><button id="installApp" hidden>↓ <span><b>Instalar aplicación</b><small>Agregar al dispositivo</small></span></button><button id="openProfile">◎ <span><b>Mi perfil</b><small id="moreRole">Cuenta y permisos</small></span></button></div></dialog>
+  <dialog id="moreDialog" class="sheet-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Cuenta y soporte</span><h2>Más opciones</h2><div class="sheet-grid"><button id="openProfile">◎ <span><b>Mi perfil</b><small id="moreRole">Cuenta y permisos</small></span></button><button id="openPasswordChange">⌁ <span><b>Cambiar contraseña</b><small>Recibir enlace seguro</small></span></button><button id="openEmailChange">@ <span><b>Cambiar correo</b><small>Actualizar correo de acceso</small></span></button><button id="openHelp">? <span><b>Ayuda / Sugerencias</b><small>Notas, dudas o detalles</small></span></button></div></dialog>
 
   <dialog id="profileDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Mi perfil</span><h2 id="profileName">Bastián Vargas</h2><dl class="profile-data"><div><dt>Cargo</dt><dd id="profileJob">Jefe de riego</dd></div><div><dt>Correo</dt><dd id="profileEmail">—</dd></div><div><dt>Permisos</dt><dd id="profileRole">—</dd></div></dl><div class="profile-options"><button id="passwordReset" type="button">Cambiar contraseña <span>›</span></button><button id="signOut" type="button">Cerrar sesión <span>›</span></button></div><p id="profileMessage" role="status"></p></dialog>
+  <dialog id="emailDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Cuenta</span><h2>Cambiar correo</h2><label>Nuevo correo electrónico<input id="newEmail" type="email" inputmode="email" autocomplete="email" placeholder="nombre@empresa.cl"></label><button class="primary-button full" id="saveEmail" type="button">Solicitar cambio</button><p id="emailMessage" role="status"></p></dialog>
+  <dialog id="helpDialog" class="profile-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><span class="eyebrow">Ayuda / Sugerencias</span><h2>¿Qué necesitas revisar?</h2><label>Nota, duda o detalle<textarea id="helpNote" rows="6" maxlength="1200" placeholder="Describe el cuartel, pantalla o dato que necesitas revisar…"></textarea></label><button class="primary-button full" id="saveHelpNote" type="button">Guardar nota en este dispositivo</button><p id="helpMessage" role="status"></p></dialog>
 </body>
 </html>

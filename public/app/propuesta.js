@@ -82,6 +82,43 @@
   const TECHNICAL_CACHE = 'yoye-technical-library-v1';
   let offlineDbPromise;
   let queueSyncRunning = false;
+  const donutCharts = {};
+
+  function irrigationStatus(rows, quarter = null) {
+    const counts = { inRange: 0, low: 0, high: 0, noData: 0 };
+    rows.forEach(row => {
+      const etc = numberOrNull(row.etc_mm);
+      const water = recordMm(row, quarter || quarterFor(row));
+      const rain = numberOrNull(row.lluvia_efectiva_mm) || 0;
+      if (etc === null || etc <= 0 || water === null) { counts.noData += 1; return; }
+      const ratio = (water + rain) / etc;
+      if (ratio < .9) counts.low += 1;
+      else if (ratio > 1.1) counts.high += 1;
+      else counts.inRange += 1;
+    });
+    return counts;
+  }
+
+  function renderDonut(canvasId, legendId, percentId, counts) {
+    const items = [
+      ['En rango', counts.inRange, '#397653'],
+      ['Bajo aporte', counts.low, '#d79b3d'],
+      ['Sobre aporte', counts.high, '#4f84a6'],
+      ['Sin datos', counts.noData, '#c9cec5']
+    ];
+    const total = items.reduce((sum, item) => sum + item[1], 0);
+    const percent = total ? counts.inRange / total * 100 : null;
+    $(`#${percentId}`).textContent = percent === null ? '—' : `${fmt(percent, 0)}%`;
+    $(`#${legendId}`).innerHTML = items.map(([label, value, color]) => `<article><i style="background:${color}"></i><div><b>${label}</b><small>${value} de ${total} registros</small></div><strong>${total ? `${fmt(value / total * 100, 0)}%` : '—'}</strong></article>`).join('');
+    donutCharts[canvasId]?.destroy();
+    const canvas = $(`#${canvasId}`);
+    if (!canvas || !globalThis.Chart) return;
+    donutCharts[canvasId] = new globalThis.Chart(canvas, {
+      type: 'doughnut',
+      data: { labels: items.map(item => item[0]), datasets: [{ data: total ? items.map(item => item[1]) : [1], backgroundColor: total ? items.map(item => item[2]) : ['#e4e8df'], borderWidth: 0, hoverOffset: 3 }] },
+      options: { responsive: true, maintainAspectRatio: true, cutout: '72%', animation: { duration: 450 }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => total ? `${context.label}: ${context.raw} (${fmt(context.raw / total * 100, 0)}%)` : 'Sin registros' } } } }
+    });
+  }
 
   function offlineDb() {
     if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB no disponible'));
@@ -266,7 +303,8 @@
     if (!target) return;
     state.currentView = id;
     $$('.view').forEach(view => view.classList.toggle('active', view === target));
-    $$('.bottom-nav [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === id));
+    const navId = id === 'general' ? 'paneles' : id === 'dashboard' ? 'cuarteles' : id;
+    $$('.bottom-nav [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === navId));
     $('#viewTitle').textContent = target.dataset.title || 'Agrícola Yoye';
     history.replaceState(null, '', `#${id}`);
     $('#moreDialog')?.close();
@@ -742,6 +780,7 @@
       ['ETo acumulada', eto, 'mm', ''], ['ETc acumulada', etc, 'mm', ''], ['Riego aplicado', water, 'mm', 'green'], ['Riego aplicado', realVolume ?? plannedVolume, 'm³', ''], ['Horas reales', realHours, 'h', ''], ['Lluvia efectiva', rain, 'mm', ''], ['Balance hídrico', balance, 'mm', balance !== null && Math.abs(balance) > 5 ? 'warn' : 'green'], ['Número de riegos', rows.length, '', ''], ['Último riego', last ? dateLabel(last) : null, '', '']
     ];
     $('#dashboardKpis').innerHTML = metrics.map(([label, value, unit, tone]) => `<article class="metric ${tone}"><span>${label}</span><strong>${typeof value === 'string' ? esc(value) : value === null ? '—' : `${fmt(value)} ${unit}`}</strong></article>`).join('');
+    renderDonut('quarterDonut', 'quarterDonutLegend', 'quarterDonutPercent', irrigationStatus(rows, quarter));
     renderDailyChart(rows);
     renderExecution(plannedHours, realHours, plannedVolume, realVolume);
   }
@@ -815,6 +854,7 @@
     $('#generalKpis').innerHTML = [
       ['Superficie total', known.length ? formatHa(surface) : '—', 'Base de cuarteles'], ['Cuarteles con registros', quarterIds.size, `de ${state.quarters.length}`], ['Riego acumulado', water === null ? '—' : `${fmt(water)} mm`, 'Promedio ponderado'], ['ETc acumulada', etc === null ? '—' : `${fmt(etc)} mm`, 'Promedio ponderado'], ['Diferencia aporte/demanda', difference === null ? '—' : `${fmt(difference)} mm`, 'No equivale a estrés'], ['Última sincronización', new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }), `${dateLabel(range.start)}–${dateLabel(range.end)}`]
     ].map(([label, value, note], index) => `<article class="kpi ${index === 0 ? 'primary' : ''}"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join('');
+    renderDonut('generalDonut', 'generalDonutLegend', 'generalDonutPercent', irrigationStatus(rows));
     const cropStats = statsByCrop();
     const maxSurface = Math.max(...Object.values(cropStats).map(item => item.surface), 1);
     $('#surfaceBars').innerHTML = Object.entries(cropStats).map(([key, item]) => `<div class="horizontal-row"><span>${cropInfo[key].name}</span><div class="track"><i style="width:${item.surface / maxSurface * 100}%;--bar:${cropInfo[key].accent}"></i></div><b>${item.surfaceCount ? fmt(item.surface, 2) : '—'}</b></div>`).join('') || '<div class="empty-state compact"><strong>Sin superficies registradas</strong></div>';
@@ -1090,11 +1130,14 @@
     $('#irrigationEto').addEventListener('input', calculateEtc);
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
-    $$('.operation-card').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
+    $$('.operation-card[data-panel]').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
     $('#refreshPanel').onclick = () => state.activePanel && loadOperationalData(true);
     $('#moreButton').onclick = () => $('#moreDialog').showModal();
     $('#profileButton').onclick = () => $('#profileDialog').showModal();
     $('#openProfile').onclick = () => { $('#moreDialog').close(); $('#profileDialog').showModal(); };
+    $('#openPasswordChange').onclick = () => { $('#moreDialog').close(); $('#profileDialog').showModal(); $('#passwordReset').focus(); };
+    $('#openEmailChange').onclick = () => { $('#moreDialog').close(); $('#emailMessage').textContent = ''; $('#newEmail').value = state.profile?.correo || state.session?.user?.email || ''; $('#emailDialog').showModal(); };
+    $('#openHelp').onclick = () => { $('#moreDialog').close(); $('#helpNote').value = localStorage.getItem('yoye-help-note') || ''; $('#helpMessage').textContent = ''; $('#helpDialog').showModal(); };
     $$('dialog .dialog-close').forEach(button => { button.onclick = () => button.closest('dialog').close(); });
     $('#signOut').onclick = async () => { await state.db?.auth.signOut(); location.reload(); };
     $('#passwordReset').onclick = async () => {
@@ -1103,22 +1146,17 @@
       const result = await state.db.auth.resetPasswordForEmail(email, { redirectTo: new URL('../', location.href).href });
       $('#profileMessage').textContent = result.error ? 'No fue posible enviar el correo.' : 'Se envió un enlace de recuperación al correo registrado.';
     };
-    addEventListener('beforeinstallprompt', event => {
-      event.preventDefault();
-      state.installPrompt = event;
-      $('#installApp').hidden = false;
-    });
-    $('#installApp').onclick = async () => {
-      if (!state.installPrompt) {
-        $('#moreDialog').close();
-        showStatus('En iPhone: abre Compartir y elige “Agregar a pantalla de inicio”. En PC: usa Instalar en la barra del navegador.', '', 7000);
-        return;
-      }
-      state.installPrompt.prompt();
-      await state.installPrompt.userChoice;
-      state.installPrompt = null;
-      $('#installApp').hidden = true;
+    $('#saveEmail').onclick = async () => {
+      const email = $('#newEmail').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { $('#emailMessage').textContent = 'Ingresa un correo válido.'; return; }
+      const result = await state.db?.auth.updateUser({ email });
+      $('#emailMessage').textContent = result?.error ? 'No fue posible solicitar el cambio.' : 'Revisa ambos correos y confirma el enlace de seguridad.';
     };
+    $('#saveHelpNote').onclick = () => {
+      localStorage.setItem('yoye-help-note', $('#helpNote').value.trim());
+      $('#helpMessage').textContent = 'Nota guardada en este dispositivo.';
+    };
+    addEventListener('beforeinstallprompt', event => { event.preventDefault(); state.installPrompt = event; });
   }
 
   async function registerServiceWorker() {
@@ -1139,8 +1177,6 @@
     const todayLabel = $('#today');
     if (todayLabel) todayLabel.textContent = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
     $('#irrigationDate').value = todayIso();
-    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (!installed) $('#installApp').hidden = false;
     registerServiceWorker();
     updateOfflineQueueState();
     addEventListener('yoye-auth-ready', async event => {

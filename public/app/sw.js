@@ -1,9 +1,10 @@
-const CACHE = 'yoye-mobile-v15';
+const CACHE = 'yoye-mobile-v16';
 const SHELL = [
   './',
   './index.html',
-  './propuesta.css?v=20260811-9',
-  './propuesta.js?v=20260811-15',
+  './propuesta.css?v=20260812-12',
+  './propuesta.js?v=20260812-16',
+  './vendor/chart.umd.js?v=4.5.0',
   './technical-data.js?v=20260811-7',
   './panel-snapshot.js?v=20260811-10',
   './fichas/cerezo.html',
@@ -23,7 +24,9 @@ const SHELL = [
   '../assets/img/portada/duraznero.webp',
   '../assets/img/portada/nectarino.webp'
 ];
-const OPTIONAL_VENDOR = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js'];
+const OPTIONAL_VENDOR = [
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(async cache => {
