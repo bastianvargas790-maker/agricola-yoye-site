@@ -13,14 +13,14 @@
   <link rel="icon" href="../assets/icons/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/private-app.css?v=20260811-5">
-  <link rel="stylesheet" href="propuesta.css?v=20260812-14">
+  <link rel="stylesheet" href="propuesta.css?v=20260812-16">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.min.js"></script>
   <script src="vendor/chart.umd.js?v=4.5.0"></script>
   <script defer src="../assets/shared-auth.js?v=20260811-6"></script>
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
-  <script defer src="propuesta.js?v=20260812-18"></script>
+  <script defer src="propuesta.js?v=20260812-20"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -137,6 +137,21 @@
         </section>
         <div class="form-actions"><button class="secondary-button" id="cancelIrrigation" type="button">Cancelar</button><button class="secondary-button" id="prevStep" type="button" hidden>Anterior</button><button class="primary-button" id="nextStep" type="button">Continuar</button><button class="primary-button" id="saveIrrigation" type="submit" hidden>Guardar registro</button></div>
         <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="view" id="calicata" data-title="Registrar calicata">
+      <div class="page-heading"><span class="eyebrow">Suelo · Registro móvil</span><h1>Nueva calicata</h1><p>Registra los tres perfiles del bulbo y las observaciones visibles del suelo.</p></div>
+      <form id="calicataForm" class="calicata-form" novalidate>
+        <section class="calicata-section"><div class="panel-title"><div><span class="eyebrow">1 · Identificación</span><h2>Datos de terreno</h2></div></div>
+          <div class="form-grid"><label>Cuartel<select id="calicataQuarter" required><option value="">Selecciona un cuartel</option></select></label><label>Fecha<input id="calicataDate" type="date" required></label><label>Hora<input id="calicataTime" type="time"></label><label>Ubicación o punto<input id="calicataLocation" maxlength="160" placeholder="Ej. hilera y planta"></label><label>Horas desde último riego<span class="input-unit"><input id="calicataHoursSince" type="number" min="0" step="0.1" inputmode="decimal"><b>h</b></span></label><label>Duración último riego<span class="input-unit"><input id="calicataLastDuration" type="number" min="0" step="0.1" inputmode="decimal"><b>h</b></span></label><label>Profundidad del hoyo<span class="input-unit"><input id="calicataPitDepth" type="number" min="1" step="1" inputmode="numeric"><b>cm</b></span></label><label>Profundidad efectiva de raíces<span class="input-unit"><input id="calicataRootDepth" type="number" min="0" step="1" inputmode="numeric"><b>cm</b></span></label></div>
+        </section>
+        <section class="calicata-section"><div class="panel-title"><div><span class="eyebrow">2 · Perfiles</span><h2>Lecturas H %, CE y T °C</h2></div><button class="secondary-button" id="addCalicataDepth" type="button">＋ Profundidad</button></div><p class="field-help">Punto 0 corresponde a la corona. Los perfiles laterales se miden bajo cada línea emisora.</p><div class="profile-diagram" aria-label="Esquema de perfiles"><span>Línea izquierda</span><strong>Planta<br><small>Punto 0</small></strong><span>Línea derecha</span></div><div id="calicataReadings"></div>
+        </section>
+        <section class="calicata-section"><div class="panel-title"><div><span class="eyebrow">3 · Bulbo húmedo</span><h2>Encuentro bajo la corona</h2></div></div><div class="choice-row"><label><input type="radio" name="bulbUnion" value="unidos">Unidos</label><label><input type="radio" name="bulbUnion" value="parcialmente_unidos">Parcialmente unidos</label><label><input type="radio" name="bulbUnion" value="no_unidos">No unidos</label><label><input type="radio" name="bulbUnion" value="no_determinado" checked>No determinado</label></div></section>
+        <section class="calicata-section"><div class="panel-title"><div><span class="eyebrow">4 · Observaciones guiadas</span><h2>Reporte visual del perfil</h2></div></div><p class="field-help">Puedes marcar varias alternativas. En cada alerta puedes indicar el perfil y la profundidad.</p><div id="calicataObservations" class="observation-groups"></div></section>
+        <section class="calicata-section"><div class="form-grid"><label>Responsable<input id="calicataResponsible" maxlength="120"></label><label class="span-2">Observaciones adicionales<textarea id="calicataNotes" rows="4" maxlength="1200" placeholder="Detalle que no aparezca en las alternativas"></textarea></label></div><label class="confirmation"><input id="calicataConfirm" type="checkbox" required><span>Confirmo que las lecturas y observaciones corresponden a esta calicata.</span></label></section>
+        <div class="form-actions"><button class="secondary-button" id="cancelCalicata" type="button">Cancelar</button><button class="primary-button" id="saveCalicata" type="submit">Guardar calicata</button></div><p id="calicataMessage" class="form-message" role="status" aria-live="polite"></p>
       </form>
     </section>
 
