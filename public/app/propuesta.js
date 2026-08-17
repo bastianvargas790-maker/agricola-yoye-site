@@ -38,6 +38,7 @@
       title: 'Control de ácido peracético',
       description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
       source: '/api/panels?panel=acid',
+      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit',
       note: 'Dashboard propio calculado desde la base de registros. El Excel no se proyecta.'
     },
     descole: {
@@ -45,6 +46,7 @@
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
       source: '/api/panels?panel=descole',
+      external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit',
       note: 'Criterio maestro: “No aplica” se excluye; “No aplica (plantación nueva)” y “Descolado” cuentan como superficie resuelta.'
     },
     aforo: {
@@ -52,6 +54,7 @@
       title: 'Aforo Rinconada',
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
       source: '/api/panels?panel=aforo',
+      external: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/edit',
       note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
     },
     calicatas: {
@@ -59,6 +62,7 @@
       title: 'Registro de calicatas',
       description: 'Seguimiento de humedad, conductividad eléctrica y temperatura del suelo por calicata y profundidad.',
       source: null,
+      external: 'https://calicatas-campo.vercel.app/calicatas',
       note: 'Apartado preparado. La base se conectará después de confirmar sus hojas, columnas, tipos de datos y fórmulas.'
     }
   };
@@ -434,7 +438,12 @@
     const api = panelApi();
     const url = api ? `${api}${api.includes('?') ? '&' : '?'}panel=${encodeURIComponent(key)}` : panel.source;
     if (!url) throw new Error(key === 'aforo' ? 'Falta autorizar la conexión de Aforo Rinconada con Google Sheets.' : 'Este panel requiere su conexión segura.');
-    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    const freshUrl = `${url}${url.includes('?') ? '&' : '?'}refresh=${Date.now()}`;
+    const response = await fetch(freshUrl, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+    });
     if (!response.ok) throw new Error(`La fuente respondió con estado ${response.status}.`);
     const text = await response.text();
     let rows;
@@ -475,14 +484,51 @@
     $('#panelNote').textContent = panel.note;
     state.activePanel = key;
     const external = $('#openExternalPanel');
-    external.removeAttribute('href');
-    external.hidden = true;
-    $('#refreshPanel').hidden = key === 'calicatas';
+    if (panel.external) external.href = panel.external;
+    else external.removeAttribute('href');
+    external.hidden = !panel.external;
+    $('#refreshPanel').hidden = false;
     if (key === 'calicatas') {
       renderCalicataDashboard();
-      return;
+    } else {
+      renderNativePanel(key);
     }
-    renderNativePanel(key);
+    requestAnimationFrame(() => $('#panelViewer')?.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start'
+    }));
+  }
+
+  async function refreshActivePanel() {
+    const key = state.activePanel;
+    if (!key) return;
+    const button = $('#refreshPanel');
+    button.disabled = true;
+    button.textContent = '↻ Actualizando…';
+    showStatus('Consultando nuevamente la fuente de datos…', '', 0);
+    try {
+      if (key === 'calicatas') {
+        await refreshCoreData(false);
+        await renderCalicataDashboard(
+          $('#calicataDashboardQuarter')?.value || '',
+          $('#calicataDashboardProfile')?.value || ''
+        );
+      } else {
+        delete state.operational[key];
+        savePanelCache();
+        await fetchOperationalPanel(key);
+        renderHome();
+        renderNativePanel(key);
+      }
+      showStatus('Datos actualizados desde la fuente.', 'success');
+    } catch (error) {
+      state.operational[key] = { rows: [], updatedAt: null, cached: false, error: error.message };
+      if (key !== 'calicatas') renderNativePanel(key);
+      showStatus('No fue posible actualizar la fuente. Revisa la conexión e inténtalo nuevamente.', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = '↻ Actualizar datos';
+    }
   }
 
   function renderNativePanel(key) {
@@ -787,12 +833,12 @@
     if (announce) showStatus('Actualizando cuarteles…', '', 0);
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const [quartersResult, probesResult, profileResult, recentResult] = await Promise.all([
+    const [quartersResult, probesResult, recentResult] = await Promise.all([
       state.db.from('cuarteles').select('*').eq('activo', true).order('codigo'),
       state.db.from('sondas').select('*'),
       state.db.from('registros_riego').select('*').eq('activo', true).gte('fecha', thirtyDaysAgo.toISOString().slice(0, 10)).order('fecha', { ascending: false }).limit(1200)
     ]);
-    const error = quartersResult.error || probesResult.error || profileResult.error || recentResult.error;
+    const error = quartersResult.error || probesResult.error || recentResult.error;
     if (error) {
       console.error(error);
       $('#syncText').textContent = 'No fue posible sincronizar';
@@ -802,7 +848,6 @@
     }
     state.quarters = quartersResult.data || [];
     state.probes = probesResult.data || [];
-    state.profile = profileResult.data || null;
     state.recentIrrigations = recentResult.data || [];
     renderProfile();
     renderHome();
@@ -1285,7 +1330,7 @@
       const panelShortcut = event.target.closest('[data-open-panel]');
       if (panelShortcut) { event.preventDefault(); go('paneles'); openOperationalPanel(panelShortcut.dataset.openPanel); }
       const retry = event.target.closest('[data-retry-panel]');
-      if (retry) loadOperationalData(true);
+      if (retry) { state.activePanel = retry.dataset.retryPanel; refreshActivePanel(); }
       handleTechnicalAction(event);
     });
     addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); });
@@ -1313,7 +1358,7 @@
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
     $$('.operation-card[data-panel]').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
-    $('#refreshPanel').onclick = () => state.activePanel && loadOperationalData(true);
+    $('#refreshPanel').onclick = refreshActivePanel;
     $('#moreButton').onclick = () => $('#moreDialog').showModal();
     $('#profileButton').onclick = () => $('#profileDialog').showModal();
     $('#openProfile').onclick = () => { $('#moreDialog').close(); $('#profileDialog').showModal(); };
