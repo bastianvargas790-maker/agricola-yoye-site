@@ -38,6 +38,7 @@
       title: 'Control de ácido peracético',
       description: 'Litros aplicados y pendientes, consumo por caseta y equipo, bidones y proyección de temporada.',
       source: '/api/panels?panel=acid',
+      gviz: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU1000&headers=1',
       external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit',
       note: 'Dashboard propio calculado desde la base de registros. El Excel no se proyecta.'
     },
@@ -46,6 +47,7 @@
       title: 'Estado de descoles',
       description: 'Avance y estado operacional por sector desde el dashboard del documento oficial.',
       source: '/api/panels?panel=descole',
+      gviz: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/gviz/tq?sheet=Registro%20Aplicaciones&range=A5%3AU1000&headers=1',
       external: 'https://docs.google.com/spreadsheets/d/1-HA_ZnwSb63cDKr6lxfw7ydtV4Hcy6CsXQl50TFPHPQ/edit',
       note: 'Criterio maestro: “No aplica” se excluye; “No aplica (plantación nueva)” y “Descolado” cuentan como superficie resuelta.'
     },
@@ -54,6 +56,7 @@
       title: 'Aforo Rinconada',
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
       source: '/api/panels?panel=aforo',
+      gviz: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC1000&headers=1',
       external: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/edit',
       note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
     },
@@ -439,23 +442,57 @@
     const url = api ? `${api}${api.includes('?') ? '&' : '?'}panel=${encodeURIComponent(key)}` : panel.source;
     if (!url) throw new Error(key === 'aforo' ? 'Falta autorizar la conexión de Aforo Rinconada con Google Sheets.' : 'Este panel requiere su conexión segura.');
     const freshUrl = `${url}${url.includes('?') ? '&' : '?'}refresh=${Date.now()}`;
-    const response = await fetch(freshUrl, {
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
-    });
-    if (!response.ok) throw new Error(`La fuente respondió con estado ${response.status}.`);
-    const text = await response.text();
     let rows;
     try {
-      const json = JSON.parse(text);
-      rows = Array.isArray(json) ? json : json.rows || json.data;
-      if (!rows && json.error) throw new Error(json.error);
-    } catch { rows = parseGviz(text); }
+      const response = await fetch(freshUrl, {
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+      });
+      const text = await response.text();
+      if (!response.ok) {
+        let detail = '';
+        try { detail = JSON.parse(text)?.error || ''; } catch {}
+        throw new Error(detail || `La fuente respondió con estado ${response.status}.`);
+      }
+      try {
+        const json = JSON.parse(text);
+        rows = Array.isArray(json) ? json : json.rows || json.data;
+        if (!rows && json.error) throw new Error(json.error);
+      } catch { rows = parseGviz(text); }
+    } catch (serverError) {
+      if (!panel.gviz) throw serverError;
+      rows = await fetchGvizInBrowser(panel.gviz);
+    }
     if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no entregó filas reconocibles.');
     state.operational[key] = { rows, updatedAt: new Date().toISOString(), cached: false, error: null };
     savePanelCache();
     return rows;
+  }
+
+  function rowsFromGvizPayload(payload) {
+    const table = payload?.table;
+    if (!table?.cols || !table?.rows) return [];
+    const headers = table.cols.map((column, index) => column?.label || column?.id || `Columna ${index + 1}`);
+    return table.rows.map(row => Object.fromEntries(headers.map((header, index) => [header, row?.c?.[index]?.v ?? null])))
+      .filter(row => Object.values(row).some(value => value !== null && value !== ''));
+  }
+
+  function fetchGvizInBrowser(url) {
+    return new Promise((resolve, reject) => {
+      const callback = `__yoyeGviz_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      const script = document.createElement('script');
+      const cleanup = () => { delete globalThis[callback]; script.remove(); clearTimeout(timer); };
+      const timer = setTimeout(() => { cleanup(); reject(new Error('Google Sheets no autorizó la lectura desde este dispositivo.')); }, 12000);
+      globalThis[callback] = payload => {
+        const rows = rowsFromGvizPayload(payload);
+        cleanup();
+        rows.length ? resolve(rows) : reject(new Error(payload?.errors?.[0]?.detailed_message || 'La hoja no entregó registros.'));
+      };
+      script.onerror = () => { cleanup(); reject(new Error('No fue posible abrir la conexión directa con Google Sheets.')); };
+      script.src = `${url}${url.includes('?') ? '&' : '?'}tqx=${encodeURIComponent(`out:json;responseHandler:${callback}`)}&refresh=${Date.now()}`;
+      document.head.appendChild(script);
+    });
   }
 
   async function loadOperationalData(render = true) {
@@ -506,6 +543,7 @@
     button.disabled = true;
     button.textContent = '↻ Actualizando…';
     showStatus('Consultando nuevamente la fuente de datos…', '', 0);
+    const previous = state.operational[key];
     try {
       if (key === 'calicatas') {
         await refreshCoreData(false);
@@ -514,17 +552,19 @@
           $('#calicataDashboardProfile')?.value || ''
         );
       } else {
-        delete state.operational[key];
-        savePanelCache();
         await fetchOperationalPanel(key);
         renderHome();
         renderNativePanel(key);
       }
       showStatus('Datos actualizados desde la fuente.', 'success');
     } catch (error) {
-      state.operational[key] = { rows: [], updatedAt: null, cached: false, error: error.message };
-      if (key !== 'calicatas') renderNativePanel(key);
-      showStatus('No fue posible actualizar la fuente. Revisa la conexión e inténtalo nuevamente.', 'error');
+      if (key !== 'calicatas') {
+        state.operational[key] = previous?.rows?.length
+          ? { ...previous, cached: true, error: null }
+          : { rows: [], updatedAt: null, cached: false, error: error.message };
+        renderNativePanel(key);
+      }
+      showStatus(previous?.rows?.length ? 'No se pudo actualizar. Se mantienen los últimos datos disponibles.' : 'Google Sheets no autorizó la actualización. Abre la fuente y revisa sus permisos.', 'error');
     } finally {
       button.disabled = false;
       button.textContent = '↻ Actualizar datos';
