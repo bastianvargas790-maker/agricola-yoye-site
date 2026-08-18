@@ -57,8 +57,8 @@
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
       source: '/api/panels?panel=aforo',
       gviz: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC1000&headers=1',
-      external: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/edit',
-      note: 'Dashboard propio calculado desde DB_Aforos. La hoja no se abre ni se proyecta.'
+      external: 'https://aforo-rinconada.bastianvargas790.chatgpt.site',
+      note: 'Este Dashboard solo proyecta DB_Aforos. El registro se completa en la extensión móvil Aforo Rinconada.'
     },
     calicatas: {
       eyebrow: 'Suelo · Registro de calicatas',
@@ -69,6 +69,26 @@
       note: 'Apartado preparado. La base se conectará después de confirmar sus hojas, columnas, tipos de datos y fórmulas.'
     }
   };
+
+  function openAforoExtension(event) {
+    event?.preventDefault();
+    const extensionUrl = operationalPanels.aforo.external;
+    const extensionOrigin = new URL(extensionUrl).origin;
+    const popup = window.open(extensionUrl, 'aforo-rinconada-extension');
+    if (!popup) return showStatus('El navegador bloqueó la extensión. Permite ventanas emergentes para Agricola Yoye.', 'error', 6000);
+    const sendSession = async () => {
+      const current = await state.db?.auth.getSession();
+      if (current?.data?.session) popup.postMessage({ type: 'yoye-session', session: current.data.session }, extensionOrigin);
+    };
+    const onReady = readyEvent => {
+      if (readyEvent.origin !== extensionOrigin || readyEvent.source !== popup || readyEvent.data?.type !== 'aforo-ready') return;
+      sendSession();
+      window.removeEventListener('message', onReady);
+    };
+    window.addEventListener('message', onReady);
+    sendSession();
+    window.setTimeout(() => window.removeEventListener('message', onReady), 10000);
+  }
 
   const state = {
     db: null,
@@ -523,6 +543,8 @@
     const external = $('#openExternalPanel');
     if (panel.external) external.href = panel.external;
     else external.removeAttribute('href');
+    external.textContent = key === 'aforo' ? 'Abrir extensión ↗' : 'Abrir fuente ↗';
+    external.onclick = key === 'aforo' ? openAforoExtension : null;
     external.hidden = !panel.external;
     $('#refreshPanel').hidden = false;
     if (key === 'calicatas') {
