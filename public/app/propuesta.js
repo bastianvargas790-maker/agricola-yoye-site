@@ -57,8 +57,8 @@
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
       source: '/api/panels?panel=aforo',
       gviz: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC1000&headers=1',
-      external: 'https://aforo-rinconada.bastianvargas790.chatgpt.site',
-      note: 'Este Dashboard solo proyecta DB_Aforos. El registro se completa en la extensión móvil Aforo Rinconada.'
+      external: null,
+      note: 'Dashboard interno calculado desde DB_Aforos. La información se actualiza desde esta vista.'
     },
     calicatas: {
       eyebrow: 'Suelo · Registro de calicatas',
@@ -69,26 +69,6 @@
       note: 'Apartado preparado. La base se conectará después de confirmar sus hojas, columnas, tipos de datos y fórmulas.'
     }
   };
-
-  function openAforoExtension(event) {
-    event?.preventDefault();
-    const extensionUrl = operationalPanels.aforo.external;
-    const extensionOrigin = new URL(extensionUrl).origin;
-    const popup = window.open(extensionUrl, 'aforo-rinconada-extension');
-    if (!popup) return showStatus('El navegador bloqueó la extensión. Permite ventanas emergentes para Agricola Yoye.', 'error', 6000);
-    const sendSession = async () => {
-      const current = await state.db?.auth.getSession();
-      if (current?.data?.session) popup.postMessage({ type: 'yoye-session', session: current.data.session }, extensionOrigin);
-    };
-    const onReady = readyEvent => {
-      if (readyEvent.origin !== extensionOrigin || readyEvent.source !== popup || readyEvent.data?.type !== 'aforo-ready') return;
-      sendSession();
-      window.removeEventListener('message', onReady);
-    };
-    window.addEventListener('message', onReady);
-    sendSession();
-    window.setTimeout(() => window.removeEventListener('message', onReady), 10000);
-  }
 
   const state = {
     db: null,
@@ -531,9 +511,11 @@
 
   async function loadOperationalData(render = true) {
     const keys = ['acid', 'descole', 'aforo'];
-    await Promise.allSettled(keys.map(async key => {
+    const failures = [];
+    await Promise.all(keys.map(async key => {
       try { await fetchOperationalPanel(key); }
       catch (error) {
+        failures.push({ key, error });
         const snapshot = globalThis.YOYE_PANEL_SNAPSHOT?.[key];
         if (Array.isArray(snapshot) && snapshot.length) state.operational[key] = { rows: snapshot, updatedAt: globalThis.YOYE_PANEL_SNAPSHOT.updatedAt, cached: true, error: null };
         else state.operational[key] ||= { rows: [], updatedAt: null };
@@ -543,6 +525,7 @@
     }));
     renderHome();
     if (render && state.activePanel && state.activePanel !== 'calicatas') renderNativePanel(state.activePanel);
+    return failures;
   }
 
   function openOperationalPanel(key) {
@@ -557,8 +540,8 @@
     const external = $('#openExternalPanel');
     if (panel.external) external.href = panel.external;
     else external.removeAttribute('href');
-    external.textContent = key === 'aforo' ? 'Abrir extensión ↗' : 'Abrir fuente ↗';
-    external.onclick = key === 'aforo' ? openAforoExtension : null;
+    external.textContent = 'Abrir fuente ↗';
+    external.onclick = null;
     external.hidden = !panel.external;
     $('#refreshPanel').hidden = false;
     if (key === 'calicatas') {
@@ -577,40 +560,33 @@
     if (!key) return;
     const button = $('#refreshPanel');
     button.disabled = true;
-    button.textContent = '↻ Actualizando…';
-    showStatus('Consultando nuevamente la fuente de datos…', '', 0);
-    const previous = state.operational[key];
+    button.textContent = '↻ Actualizando todo…';
+    showStatus('Actualizando la base y todos los paneles…', '', 0);
     try {
+      const [coreOk, panelFailures] = await Promise.all([
+        refreshCoreData(false, false),
+        loadOperationalData(false)
+      ]);
+      renderHome();
       if (key === 'calicatas') {
-        await refreshCoreData(false);
         await renderCalicataDashboard(
           $('#calicataDashboardQuarter')?.value || '',
           $('#calicataDashboardProfile')?.value || ''
         );
+      } else renderNativePanel(key);
+      if (coreOk && panelFailures.length === 0) {
+        showStatus('Base de datos y todos los paneles actualizados.', 'success');
+      } else if (panelFailures.length) {
+        const labels = panelFailures.map(item => operationalPanels[item.key]?.title || item.key).join(', ');
+        showStatus(coreOk ? `Base actualizada. Paneles pendientes: ${labels}.` : 'La actualización fue parcial. Revisa la conexión y los permisos de las fuentes.', 'error', 7000);
       } else {
-        // Remove the local copy before the request so this action always
-        // performs a fresh read. If the source fails, the previous copy is
-        // restored below so the dashboard remains usable offline.
-        delete state.operational[key];
-        savePanelCache();
-        await fetchOperationalPanel(key);
-        renderHome();
-        renderNativePanel(key);
+        showStatus('La base principal no respondió. Se mantienen los últimos datos disponibles.', 'error', 7000);
       }
-      showStatus('Datos actualizados desde la fuente.', 'success');
     } catch (error) {
-      const friendlyError = panelRefreshMessage(error);
-      if (key !== 'calicatas') {
-        state.operational[key] = previous?.rows?.length
-          ? { ...previous, cached: true, error: friendlyError }
-          : { rows: [], updatedAt: null, cached: false, error: friendlyError };
-        savePanelCache();
-        renderNativePanel(key);
-      }
-      showStatus(friendlyError, 'error', 7000);
+      showStatus(panelRefreshMessage(error), 'error', 7000);
     } finally {
       button.disabled = false;
-      button.textContent = '↻ Actualizar datos';
+      button.textContent = '↻ Actualizar todo';
     }
   }
 
@@ -911,8 +887,8 @@
     setTimeout(() => $('#quarterEditDialog').close(), 900);
   }
 
-  async function refreshCoreData(announce = false) {
-    if (!state.db || !state.session) return;
+  async function refreshCoreData(announce = false, loadPanels = true) {
+    if (!state.db || !state.session) return false;
     if (announce) showStatus('Actualizando cuarteles…', '', 0);
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -927,7 +903,7 @@
       $('#syncText').textContent = 'No fue posible sincronizar';
       showStatus('No fue posible sincronizar con la base.', 'error');
       if (!state.quarters.length) await restoreCoreSnapshot();
-      return;
+      return false;
     }
     state.quarters = quartersResult.data || [];
     state.probes = probesResult.data || [];
@@ -939,7 +915,8 @@
     await saveCoreSnapshot();
     $('#syncText').textContent = `Sincronizado · ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
     if (announce) showStatus('Información actualizada.', 'success');
-    loadOperationalData(false);
+    if (loadPanels) loadOperationalData(false);
+    return true;
   }
 
   function renderProfile() {
@@ -1413,7 +1390,6 @@
       const panelShortcut = event.target.closest('[data-open-panel]');
       if (panelShortcut) {
         event.preventDefault();
-        if (panelShortcut.dataset.openPanel === 'aforo') return openAforoExtension(event);
         go('paneles');
         openOperationalPanel(panelShortcut.dataset.openPanel);
       }
@@ -1446,7 +1422,7 @@
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
     $$('.operation-card[data-panel]').forEach(card => {
-      card.onclick = event => card.dataset.panel === 'aforo' ? openAforoExtension(event) : openOperationalPanel(card.dataset.panel);
+      card.onclick = () => openOperationalPanel(card.dataset.panel);
     });
     $('#refreshPanel').onclick = refreshActivePanel;
     $('#moreButton').onclick = () => $('#moreDialog').showModal();

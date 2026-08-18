@@ -20,7 +20,7 @@
   <script defer src="technical-data.js?v=20260811-7"></script>
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
-  <script defer src="propuesta.js?v=20260817-23"></script>
+  <script defer src="propuesta.js?v=20260818-28"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -45,8 +45,6 @@
         <article class="kpi skeleton"><span>Cultivos</span><strong>—</strong><small>Registrados</small></article>
         <article class="kpi skeleton"><span>Sondas</span><strong>—</strong><small>Configuradas</small></article>
       </div>
-      <button class="aforo-shortcut" data-open-panel="aforo" type="button"><span class="aforo-mark" aria-hidden="true"><i>CU</i><b>≈</b></span><span><small>CONTROL DE UNIFORMIDAD</small><b>Aforo Rinconada</b><em>Caudal · presión · sectores críticos</em></span><i aria-hidden="true">›</i></button>
-
       <div class="section-heading"><div><span class="eyebrow">Atención</span><h2>Estado de la información</h2></div><button class="text-button" data-go="general">Ver resumen ›</button></div>
       <div class="alert-list" id="homeAlerts"><div class="empty-state compact"><strong>Revisando registros…</strong><span>Solo se mostrarán alertas respaldadas por datos.</span></div></div>
 
@@ -176,7 +174,7 @@
         <button class="operation-card calicatas" data-panel="calicatas" role="listitem"><span class="operation-icon" aria-hidden="true">🪨</span><span><small>Monitoreo del suelo</small><b>Registro de calicatas</b><em>H %, CE mS/cm y T °C</em></span><i>›</i></button>
       </div>
       <article class="panel-viewer" id="panelViewer" aria-live="polite">
-        <header><div><span class="eyebrow" id="panelEyebrow">Panel nativo</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige el Dashboard general, Ácido, Descoles, Aforo o Calicatas.</p></div><button class="secondary-button" id="refreshPanel" type="button" hidden>↻ Actualizar datos</button><a class="secondary-button" id="openExternalPanel" target="_blank" rel="noopener noreferrer" hidden>Abrir fuente ↗</a></header>
+        <header><div><span class="eyebrow" id="panelEyebrow">Panel nativo</span><h2 id="panelTitle">Selecciona un dashboard</h2><p id="panelDescription">Elige el Dashboard general, Ácido, Descoles, Aforo o Calicatas.</p></div><button class="secondary-button" id="refreshPanel" type="button" hidden>↻ Actualizar todo</button><a class="secondary-button" id="openExternalPanel" target="_blank" rel="noopener noreferrer" hidden>Abrir fuente ↗</a></header>
         <div class="panel-frame-wrap" id="panelFrameWrap"><div class="empty-state"><strong>Paneles listos para revisar</strong><span>En celular se adaptan al ancho disponible; en escritorio aprovechan una vista amplia.</span></div></div>
         <p class="embed-note" id="panelNote">Los dashboards se construyen desde fuentes confirmadas y no modifican las bases originales.</p>
       </article>
