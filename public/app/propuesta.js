@@ -324,6 +324,17 @@
     if (timeout) showStatus.timer = setTimeout(() => { element.hidden = true; }, timeout);
   }
 
+  function panelRefreshMessage(error) {
+    const message = String(error?.message || '');
+    if (/401|403|autoriz|privad|permiso/i.test(message)) {
+      return 'La fuente está privada y no autorizó la actualización. Abre la fuente, inicia sesión y vuelve a intentarlo.';
+    }
+    if (/502|conexión|red|fetch|network/i.test(message)) {
+      return 'No se pudo conectar con la fuente. Revisa la conexión e inténtalo nuevamente.';
+    }
+    return 'No se pudo actualizar la fuente. Se mantienen los últimos datos disponibles.';
+  }
+
   function setConnection(online) {
     const pill = $('#connectionStatus');
     pill.classList.toggle('offline', !online);
@@ -481,7 +492,10 @@
         if (!rows && json.error) throw new Error(json.error);
       } catch { rows = parseGviz(text); }
     } catch (serverError) {
-      if (!panel.gviz) throw serverError;
+      // A private sheet cannot be recovered by a browser-side fallback;
+      // fail fast with the authorization message instead of waiting for a
+      // JSONP timeout on every refresh tap.
+      if (!panel.gviz || /401|403|autoriz|privad|permiso/i.test(String(serverError?.message || ''))) throw serverError;
       rows = await fetchGvizInBrowser(panel.gviz);
     }
     if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no entregó filas reconocibles.');
@@ -574,19 +588,26 @@
           $('#calicataDashboardProfile')?.value || ''
         );
       } else {
+        // Remove the local copy before the request so this action always
+        // performs a fresh read. If the source fails, the previous copy is
+        // restored below so the dashboard remains usable offline.
+        delete state.operational[key];
+        savePanelCache();
         await fetchOperationalPanel(key);
         renderHome();
         renderNativePanel(key);
       }
       showStatus('Datos actualizados desde la fuente.', 'success');
     } catch (error) {
+      const friendlyError = panelRefreshMessage(error);
       if (key !== 'calicatas') {
         state.operational[key] = previous?.rows?.length
-          ? { ...previous, cached: true, error: null }
-          : { rows: [], updatedAt: null, cached: false, error: error.message };
+          ? { ...previous, cached: true, error: friendlyError }
+          : { rows: [], updatedAt: null, cached: false, error: friendlyError };
+        savePanelCache();
         renderNativePanel(key);
       }
-      showStatus(previous?.rows?.length ? 'No se pudo actualizar. Se mantienen los últimos datos disponibles.' : 'Google Sheets no autorizó la actualización. Abre la fuente y revisa sus permisos.', 'error');
+      showStatus(friendlyError, 'error', 7000);
     } finally {
       button.disabled = false;
       button.textContent = '↻ Actualizar datos';
@@ -598,7 +619,7 @@
     const rows = data.rows || [];
     const summary = operationalSummary(key, rows);
     const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : 'Sin sincronización';
-    $('#panelNote').textContent = data.cached ? `Datos guardados — sin conexión · ${updated}` : data.error ? data.error : `Última actualización: ${updated}`;
+    $('#panelNote').textContent = data.error ? data.error : data.cached ? `Datos guardados — sin conexión · ${updated}` : `Última actualización: ${updated}`;
     if (!rows.length) {
       $('#panelFrameWrap').innerHTML = `<div class="empty-state"><strong>Conexión de datos pendiente</strong><span>${esc(data.error || 'Autoriza la fuente para construir este dashboard sin mostrar el Excel.')}</span><button class="primary-button" data-retry-panel="${key}" type="button">Reintentar conexión</button></div>`;
       return;
