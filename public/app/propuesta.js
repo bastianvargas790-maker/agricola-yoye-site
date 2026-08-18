@@ -1411,7 +1411,12 @@
       const nav = event.target.closest('[data-go]');
       if (nav) { event.preventDefault(); go(nav.dataset.go); }
       const panelShortcut = event.target.closest('[data-open-panel]');
-      if (panelShortcut) { event.preventDefault(); go('paneles'); openOperationalPanel(panelShortcut.dataset.openPanel); }
+      if (panelShortcut) {
+        event.preventDefault();
+        if (panelShortcut.dataset.openPanel === 'aforo') return openAforoExtension(event);
+        go('paneles');
+        openOperationalPanel(panelShortcut.dataset.openPanel);
+      }
       const retry = event.target.closest('[data-retry-panel]');
       if (retry) { state.activePanel = retry.dataset.retryPanel; refreshActivePanel(); }
       handleTechnicalAction(event);
@@ -1440,7 +1445,9 @@
     $('#irrigationEto').addEventListener('input', calculateEtc);
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
-    $$('.operation-card[data-panel]').forEach(card => { card.onclick = () => openOperationalPanel(card.dataset.panel); });
+    $$('.operation-card[data-panel]').forEach(card => {
+      card.onclick = event => card.dataset.panel === 'aforo' ? openAforoExtension(event) : openOperationalPanel(card.dataset.panel);
+    });
     $('#refreshPanel').onclick = refreshActivePanel;
     $('#moreButton').onclick = () => $('#moreDialog').showModal();
     $('#profileButton').onclick = () => $('#profileDialog').showModal();
