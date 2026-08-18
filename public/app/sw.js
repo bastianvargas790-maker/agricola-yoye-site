@@ -1,9 +1,11 @@
-const CACHE = 'yoye-mobile-v22';
+const CACHE = 'yoye-mobile-v23';
 const SHELL = [
   './',
   './index.html',
   './propuesta.css?v=20260818-25',
   './propuesta.js?v=20260817-23',
+  './aforo-uniformidad.js?v=20260818-1',
+  './aforo-calculations.mjs?v=20260818-1',
   './vendor/chart.umd.js?v=4.5.0',
   './technical-data.js?v=20260811-7',
   './panel-snapshot.js?v=20260811-10',
@@ -51,7 +53,7 @@ self.addEventListener('fetch', event => {
     }).catch(() => caches.match('./index.html')));
     return;
   }
-  const isFreshAppFile = url.pathname.endsWith('/propuesta.js') || url.pathname.endsWith('/panel-snapshot.js') || url.pathname.endsWith('/shared-auth.js');
+  const isFreshAppFile = url.pathname.endsWith('/propuesta.js') || url.pathname.endsWith('/panel-snapshot.js') || url.pathname.endsWith('/shared-auth.js') || url.pathname.endsWith('/aforo-uniformidad.js') || url.pathname.endsWith('/aforo-calculations.mjs');
   if (isFreshAppFile) {
     event.respondWith(fetch(event.request).then(response => {
       const copy = response.clone();

@@ -21,6 +21,7 @@
   <script defer src="crop-guides.js?v=20260811-1"></script>
   <script defer src="panel-snapshot.js?v=20260811-10"></script>
   <script defer src="propuesta.js?v=20260817-23"></script>
+  <script type="module" src="aforo-uniformidad.js?v=20260818-1"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -155,6 +156,10 @@
       </form>
     </section>
 
+    <section class="view" id="aforoUniformidad" data-title="Aforo Rinconada">
+      <div id="aforoModuleRoot"></div>
+    </section>
+
     <section class="view" id="tecnico" data-title="Información técnica">
       <div class="page-heading"><span class="eyebrow">Biblioteca técnica</span><h1>Información respaldada</h1><p>Datos técnicos y fuentes registradas en la base. Si no hay respaldo, no se muestra un rango.</p></div>
       <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Buscar contenido técnico</span><input id="technicalSearch" type="search" placeholder="Buscar cultivo, tema o documento"></label>
@@ -171,7 +176,7 @@
         <button class="operation-card general" data-go="general" role="listitem"><span class="operation-icon" aria-hidden="true">💧</span><span><small>Temporada</small><b>Dashboard general</b><em>Riego, ETc y estado del campo</em></span><i>›</i></button>
         <button class="operation-card acid" data-panel="acid" role="listitem"><span class="operation-icon" aria-hidden="true">⌑</span><span><small>Aplicaciones</small><b>Ácido peracético</b><em>Aplicado, pendiente y consumo</em></span><i>›</i></button>
         <button class="operation-card descole" data-panel="descole" role="listitem"><span class="operation-icon" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false"><path d="M12 9v18a11 11 0 0 0 11 11h6a7 7 0 0 0 7-7v-7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5"/><path d="M33 24h9m-4-4v8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"/></svg></span><span><small>Mantención</small><b>Descoles</b><em>Avance y estado por sector</em></span><i>›</i></button>
-        <button class="operation-card aforo" data-panel="aforo" role="listitem"><span class="operation-icon" aria-hidden="true">🌱</span><span><small>Uniformidad</small><b>Aforo Rinconada</b><em>CU, presión y sectores críticos</em></span><i>›</i></button>
+        <button class="operation-card aforo" data-panel="aforo" role="listitem"><span class="operation-icon" aria-hidden="true">💧</span><span><small>UNIFORMIDAD</small><b>Aforo Rinconada</b><em>CU, presión y sectores críticos</em></span><i>›</i></button>
         <button class="operation-card calicatas" data-panel="calicatas" role="listitem"><span class="operation-icon" aria-hidden="true">🪨</span><span><small>Monitoreo del suelo</small><b>Registro de calicatas</b><em>H %, CE mS/cm y T °C</em></span><i>›</i></button>
       </div>
       <article class="panel-viewer" id="panelViewer" aria-live="polite">
