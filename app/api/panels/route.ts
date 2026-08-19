@@ -22,6 +22,16 @@ function parseGviz(payload: string) {
     .filter((row: Record<string, unknown>) => Object.values(row).some(value => value !== null && value !== ""));
 }
 
+function hasOperationalIdentity(row: Record<string, unknown>, key: PanelKey) {
+  const aliases = key === "aforo"
+    ? ["ID_Aforo", "ID_Cuartel"]
+    : ["ID Registro", "ID Cuartel", "Cuartel", "Caseta", "Equipo"];
+  return aliases.some((alias) => {
+    const value = row[alias];
+    return value !== null && value !== undefined && String(value).trim() !== "";
+  });
+}
+
 export async function GET(request: Request) {
   const key = new URL(request.url).searchParams.get("panel") as PanelKey | null;
   if (!key || !(key in SOURCES)) return Response.json({ error: "Panel no válido" }, { status: 400 });
@@ -32,7 +42,7 @@ export async function GET(request: Request) {
       cache: "no-store",
     } as RequestInit);
     if (!response.ok) throw new Error(`Google Sheets respondió ${response.status}`);
-    const rows = parseGviz(await response.text());
+    const rows = parseGviz(await response.text()).filter((row) => hasOperationalIdentity(row, key));
     if (!rows.length) throw new Error("La hoja no entregó registros");
     return Response.json(
       { panel: key, rows, updatedAt: new Date().toISOString() },

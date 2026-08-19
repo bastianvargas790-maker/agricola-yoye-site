@@ -520,8 +520,8 @@
     });
   }
 
-  async function loadOperationalData(render = true) {
-    const keys = ['acid', 'descole', 'aforo'];
+  async function loadOperationalData(render = true, requestedKeys = null) {
+    const keys = requestedKeys || ['acid', 'descole', 'aforo'];
     const failures = [];
     await Promise.all(keys.map(async key => {
       try { await fetchOperationalPanel(key); }
@@ -570,13 +570,14 @@
     const key = state.activePanel;
     if (!key) return;
     const button = $('#refreshPanel');
+    const panelOnly = key === 'aforo';
     button.disabled = true;
-    button.textContent = '↻ Actualizando todo…';
-    showStatus('Actualizando la base y todos los paneles…', '', 0);
+    button.textContent = panelOnly ? '↻ Actualizando Aforo…' : '↻ Actualizando todo…';
+    showStatus(panelOnly ? 'Actualizando Aforo desde AFORO RINCONADA…' : 'Actualizando la base y todos los paneles…', '', 0);
     try {
       const [coreOk, panelFailures] = await Promise.all([
-        refreshCoreData(false, false),
-        loadOperationalData(false)
+        panelOnly ? Promise.resolve(true) : refreshCoreData(false, false),
+        loadOperationalData(false, panelOnly ? [key] : null)
       ]);
       renderHome();
       if (key === 'calicatas') {
@@ -585,7 +586,9 @@
           $('#calicataDashboardProfile')?.value || ''
         );
       } else renderNativePanel(key);
-      if (coreOk && panelFailures.length === 0) {
+      if (panelOnly && panelFailures.length === 0) {
+        showStatus('Aforo actualizado directamente desde AFORO RINCONADA.', 'success');
+      } else if (coreOk && panelFailures.length === 0) {
         showStatus('Base de datos y todos los paneles actualizados.', 'success');
       } else if (panelFailures.length) {
         const labels = panelFailures.map(item => operationalPanels[item.key]?.title || item.key).join(', ');
@@ -620,16 +623,16 @@
           const evaluated = rows.map(row => ({ row, cu: numberOrNull(field(row, ['CU'])) })).filter(item => finite(item.cu));
           const values = evaluated.map(item => item.cu);
           const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null;
-          // El dashboard maestro define "en rango aceptable" exclusivamente
-          // como CU >= 80 %. No inferirlo desde el texto de Clasificacion:
-          // categorías como "Medio" también pueden corresponder a CU < 80 %.
-          const accepted = evaluated.filter(item => item.cu >= 80).length;
+          // El Dashboard oficial de AFORO RINCONADA define el rango
+          // aceptable como CU >= 70 %. Mantener este criterio numérico evita
+          // depender de etiquetas como "Bueno" o "Medio".
+          const accepted = evaluated.filter(item => item.cu >= 70).length;
           const best = evaluated.reduce((winner, item) => !winner || item.cu > winner.cu ? item : winner, null);
           const worst = evaluated.reduce((loser, item) => !loser || item.cu < loser.cu ? item : loser, null);
           return [
             ['Sectores evaluados', values.length, 'registros con CU'],
             ['CU promedio general', average, '%'],
-            ['En rango aceptable', values.length ? accepted / values.length * 100 : null, '%'],
+            ['En rango aceptable', values.length ? accepted / values.length * 100 : null, 'CU ≥ 70% · criterio oficial'],
             ['Mejor desempeño', best ? `${rowCode(best.row)} · ${fmt(best.cu, 1)}%` : '—', 'Mayor CU registrado'],
             ['Atención prioritaria', worst ? `${rowCode(worst.row)} · ${fmt(worst.cu, 1)}%` : '—', 'Menor CU registrado']
           ];
