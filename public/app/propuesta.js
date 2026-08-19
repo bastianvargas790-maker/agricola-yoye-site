@@ -1433,13 +1433,10 @@
     $('#irrigationKc').addEventListener('input', calculateEtc);
     $('#technicalSearch').addEventListener('input', renderTechnical);
     $$('.operation-card[data-panel]').forEach(card => {
-      card.onclick = () => {
-        if (card.dataset.panel === 'aforo') {
-          window.location.href = 'https://aforo-rinconada-agua.bastianvargas790.chatgpt.site/acceso-gota-v4';
-          return;
-        }
-        openOperationalPanel(card.dataset.panel);
-      };
+      // Every operational card opens its native dashboard in this app.
+      // Aforo/coeficiente de uniformidad must not redirect to the standalone
+      // Calicatas/Aforo application.
+      card.onclick = () => openOperationalPanel(card.dataset.panel);
     });
     $('#refreshPanel').onclick = refreshActivePanel;
     $('#moreButton').onclick = () => $('#moreDialog').showModal();
