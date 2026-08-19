@@ -478,7 +478,18 @@
       if (!panel.gviz || /401|403|autoriz|privad|permiso/i.test(String(serverError?.message || ''))) throw serverError;
       rows = await fetchGvizInBrowser(panel.gviz);
     }
-    if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no entregó filas reconocibles.');
+    // Google GViz can return the requested range all the way to row 1000.
+    // Empty spreadsheet rows may still contain calculated zeroes, so a
+    // generic "has any value" check would incorrectly create a
+    // "Sin identificación" group in the comparison chart. Keep only rows
+    // that have a real operational identity.
+    const identityAliases = ['id registro', 'id aforo', 'id cuartel', 'cuartel', 'caseta', 'equipo'];
+    if (!Array.isArray(rows)) throw new Error('La fuente no entregó filas reconocibles.');
+    rows = rows.filter(row => identityAliases.some(alias => {
+      const value = field(row, [alias]);
+      return value !== null && value !== undefined && String(value).trim() !== '';
+    }));
+    if (!rows.length) throw new Error('La fuente no entregó filas reconocibles.');
     state.operational[key] = { rows, updatedAt: new Date().toISOString(), cached: false, error: null };
     savePanelCache();
     return rows;
