@@ -66,7 +66,7 @@
       description: 'Seguimiento de humedad, conductividad eléctrica y temperatura del suelo por calicata y profundidad.',
       source: null,
       external: 'https://calicatas-campo.vercel.app/calicatas',
-      note: 'Apartado preparado. La base se conectará después de confirmar sus hojas, columnas, tipos de datos y fórmulas.'
+      note: 'Visualización y análisis desde Supabase. Los registros se crean y editan en Calicatas Campo.'
     }
   };
 
@@ -580,16 +580,19 @@
         loadOperationalData(false, panelOnly ? [key] : null)
       ]);
       renderHome();
+      let calicataOk = true;
       if (key === 'calicatas') {
-        await renderCalicataDashboard(
+        calicataOk = await renderCalicataDashboard(
           $('#calicataDashboardQuarter')?.value || '',
           $('#calicataDashboardProfile')?.value || ''
         );
       } else renderNativePanel(key);
       if (panelOnly && panelFailures.length === 0) {
         showStatus('Aforo actualizado directamente desde AFORO RINCONADA.', 'success');
-      } else if (coreOk && panelFailures.length === 0) {
+      } else if (coreOk && panelFailures.length === 0 && calicataOk) {
         showStatus('Base de datos y todos los paneles actualizados.', 'success');
+      } else if (!calicataOk) {
+        showStatus('La base principal respondió, pero Calicatas no pudo actualizarse. Se mantienen los últimos datos visibles.', 'error', 7000);
       } else if (panelFailures.length) {
         const labels = panelFailures.map(item => operationalPanels[item.key]?.title || item.key).join(', ');
         showStatus(coreOk ? `Base actualizada. Paneles pendientes: ${labels}.` : 'La actualización fue parcial. Revisa la conexión y los permisos de las fuentes.', 'error', 7000);
@@ -1290,31 +1293,113 @@
     setTimeout(()=>{ $('#calicataForm').reset(); state.calicataDepths=[30,60,90]; prepareCalicataForm(); go('paneles'); openOperationalPanel('calicatas'); },800);
   }
 
-  function renderCalicataTrend(canvasId, rows, key, unit, color) {
+  const CALICATA_DISPLAY_DEPTHS = [10, 30, 60, 70, 90, 120];
+  const calicataQuarter = row => Array.isArray(row?.cuarteles) ? (row.cuarteles[0] || {}) : (row?.cuarteles || {});
+  const calicataReadings = row => (row?.lecturas_calicata || []).filter(item => finite(item.profundidad_cm));
+  const calicataValues = (readings, key, depth = null, profile = '') => readings
+    .filter(item => (depth === null || Number(item.profundidad_cm) === Number(depth)) && (!profile || item.perfil === profile) && finite(item[key]))
+    .map(item => Number(item[key]));
+  const calicataStats = values => {
+    const clean = values.filter(value => Number.isFinite(Number(value))).map(Number);
+    if (!clean.length) return null;
+    const min = Math.min(...clean); const max = Math.max(...clean);
+    return { count: clean.length, avg: clean.reduce((sum, value) => sum + value, 0) / clean.length, min, max, range: max - min };
+  };
+  const calicataStatValue = (stats, digits, unit = '') => stats ? `${fmt(stats.avg, digits)}${unit ? ` ${unit}` : ''}` : 'No registrada';
+  const calicataStatDetail = (stats, digits, unit = '') => stats ? `mín. ${fmt(stats.min, digits)} · máx. ${fmt(stats.max, digits)} · rango ${fmt(stats.range, digits)} · ${stats.count} mediciones válidas` : 'No registrada';
+  const calicataRowHasValidReading = row => calicataReadings(row).some(item => ['humedad_pct', 'ce_ms_cm', 'temperatura_c'].some(key => finite(item[key])));
+  const calicataComplete = row => [30, 60, 90].every(depth => calicataReadings(row).some(item => Number(item.profundidad_cm) === depth && ['humedad_pct', 'ce_ms_cm', 'temperatura_c'].some(key => finite(item[key]))));
+  const calicataLocation = row => row?.ubicacion || row?.zona || row?.sector || 'Ubicación no estructurada';
+  const calicataDateTime = row => `${row?.fecha || ''}T${row?.hora || '12:00'}:00`;
+  const calicataFilterValues = () => ({
+    quarterId: $('#calicataDashboardQuarter')?.value || '', profile: $('#calicataDashboardProfile')?.value || '',
+    crop: $('#calicataDashboardCrop')?.value || '', variety: $('#calicataDashboardVariety')?.value || '',
+    date: $('#calicataDashboardDate')?.value || '', depth: $('#calicataDashboardDepth')?.value || '', location: $('#calicataDashboardLocation')?.value || ''
+  });
+  const calicataFilteredRows = (rows, filters) => rows.filter(row => {
+    const quarter = calicataQuarter(row); const location = normal(calicataLocation(row));
+    return (!filters.quarterId || String(row.cuartel_id) === String(filters.quarterId))
+      && (!filters.crop || normal(quarter.cultivo) === normal(filters.crop))
+      && (!filters.variety || normal(quarter.variedad) === normal(filters.variety))
+      && (!filters.date || String(row.fecha) === String(filters.date))
+      && (!filters.location || location === normal(filters.location))
+      && (!filters.depth || calicataReadings(row).some(item => Number(item.profundidad_cm) === Number(filters.depth)));
+  });
+  const calicataGroupedDepth = (rows, key, profile = '') => {
+    const readings = rows.flatMap(calicataReadings);
+    const depths = [...new Set(readings.map(item => Number(item.profundidad_cm)).filter(finite))].sort((a, b) => a - b);
+    return depths.map(depth => ({ depth, stats: calicataStats(calicataValues(readings, key, depth, profile)) }));
+  };
+  const calicataObservationRows = rows => rows.flatMap(row => (row.observaciones_calicata || []).map(observation => ({ ...observation, fecha: row.fecha, cuartel: calicataQuarter(row).codigo || 'Cuartel', ubicacion: calicataLocation(row) })));
+  const calicataObservationMarkup = rows => {
+    const observations = calicataObservationRows(rows);
+    if (!observations.length) return '<div class="empty-state compact"><strong>Sin observaciones de terreno registradas</strong><span>Las observaciones se ingresan desde Calicatas Campo.</span></div>';
+    return `<div class="calicata-observation-list">${observations.map(item => `<article class="observation-chip ${esc(item.tipo || 'observacion')}"><b>${esc(item.opcion_etiqueta || item.observacion || 'Observación')}</b><small>${esc([item.categoria, item.cuartel, dateLabel(item.fecha), item.profundidad_cm ? `${fmt(item.profundidad_cm, 0)} cm` : '', item.ubicacion].filter(Boolean).join(' · '))}</small></article>`).join('')}</div>`;
+  };
+
+  function renderCalicataDepthChart(canvasId, rows, key, unit, color, title = '', profile = '') {
     calicataCharts[canvasId]?.destroy();
-    const canvas=$(`#${canvasId}`); if(!canvas||!globalThis.Chart)return;
-    const dates=unique(rows.map(row=>row.fecha)).sort();
-    const depths=[...new Set(rows.flatMap(row=>(row.lecturas_calicata||[]).map(item=>Number(item.profundidad_cm))).filter(finite))].sort((a,b)=>a-b);
-    const palette=[color,'#d49b3d','#4f84a6','#8a6848','#8b5689','#6e8c55'];
-    const datasets=depths.map((depth,index)=>({label:`${fmt(depth,0)} cm`,data:dates.map(date=>{const values=rows.filter(row=>row.fecha===date).flatMap(row=>row.lecturas_calicata||[]).filter(item=>Number(item.profundidad_cm)===depth&&finite(item[key])).map(item=>Number(item[key]));return values.length?values.reduce((a,b)=>a+b,0)/values.length:null}),borderColor:palette[index%palette.length],backgroundColor:palette[index%palette.length],spanGaps:true,tension:.25,pointRadius:3,pointHoverRadius:5}));
-    calicataCharts[canvasId]=new globalThis.Chart(canvas,{type:'line',data:{labels:dates.map(value=>dateLabel(value)),datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{beginAtZero:false,title:{display:true,text:unit}},x:{ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:6}}},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}}}}});
+    const canvas = $(`#${canvasId}`); if (!canvas || !globalThis.Chart) return;
+    const grouped = calicataGroupedDepth(rows, key, profile);
+    const labels = grouped.map(item => `${fmt(item.depth, 0)} cm`);
+    calicataCharts[canvasId] = new globalThis.Chart(canvas, { type: 'bar', data: { labels, datasets: [{ label: title || unit, data: grouped.map(item => item.stats?.avg ?? null), backgroundColor: color, borderRadius: 7, maxBarThickness: 44 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false, title: { display: true, text: unit } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: context => { const stat = grouped[context.dataIndex]?.stats; const rowContext = rows.length === 1 ? `${dateLabel(rows[0].fecha)} · ${calicataQuarter(rows[0]).codigo || 'Cuartel'}` : 'Conjunto de calicatas'; return stat ? `${rowContext} · Prof. ${grouped[context.dataIndex]?.depth} cm · n=${stat.count} · mín ${fmt(stat.min, 1)} · máx ${fmt(stat.max, 1)}` : `${rowContext} · No registrada`; } } } } } });
   }
 
-  async function renderCalicataDashboard(quarterId = '', profile = '') {
-    $('#panelFrameWrap').innerHTML='<div class="empty-state"><strong>Cargando calicatas…</strong><span>Consultando registros de terreno.</span></div>';
-    const result=await state.db.from('calicatas').select('*,cuarteles(codigo,cultivo,variedad),lecturas_calicata(*),observaciones_calicata(*)').eq('activo',true).order('fecha',{ascending:false}).limit(100);
-    if(result.error){ console.error(result.error); $('#panelFrameWrap').innerHTML='<div class="empty-state"><strong>No fue posible cargar las calicatas</strong><span>Revisa la conexión e inténtalo nuevamente.</span></div>'; return; }
-    const allRows=result.data||[];
-    const rows=allRows.filter(row=>(!quarterId||String(row.cuartel_id)===String(quarterId))).map(row=>({...row,lecturas_calicata:(row.lecturas_calicata||[]).filter(item=>!profile||item.perfil===profile)}));
-    const readings=rows.flatMap(row=>row.lecturas_calicata||[]); const avg=key=>{const values=readings.map(row=>numberOrNull(row[key])).filter(finite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
-    const alerts=rows.flatMap(row=>row.observaciones_calicata||[]).filter(row=>row.tipo==='alerta'||row.tipo==='critica').length;
-    const detail=rows.map(row=>`<article><div><b>${esc(row.cuarteles?.codigo||'Cuartel')} · ${dateLabel(row.fecha)}</b><small>${esc([row.cuarteles?.cultivo,row.ubicacion,row.responsable].filter(Boolean).join(' · ')||'Registro de calicata')}</small></div><span class="record-state">${(row.lecturas_calicata||[]).length} lecturas · ${(row.observaciones_calicata||[]).filter(item=>item.tipo==='alerta'||item.tipo==='critica').length} alertas</span></article>`).join('');
-    $('#panelFrameWrap').innerHTML=`<div class="native-dashboard calicatas"><div class="calicata-action"><button class="primary-button" data-go="calicata" type="button">＋ Registrar nueva calicata</button><span>Perfiles: línea izquierda · Punto 0 · línea derecha</span></div><section class="calicata-filters"><label>Cuartel<select id="calicataDashboardQuarter"><option value="">Todos los cuarteles</option>${state.quarters.map(item=>`<option value="${esc(item.id)}" ${String(item.id)===String(quarterId)?'selected':''}>${esc(item.codigo)} · ${esc(item.cultivo||'Sin cultivo')}</option>`).join('')}</select></label><label>Perfil de medición<select id="calicataDashboardProfile"><option value="" ${!profile?'selected':''}>Promedio de los tres perfiles</option>${CALICATA_PROFILES.map(([code,label])=>`<option value="${code}" ${code===profile?'selected':''}>${label}</option>`).join('')}</select></label></section><div class="native-kpis"><article><span>Calicatas</span><strong>${rows.length}</strong><small>Registros disponibles</small></article><article><span>Humedad promedio</span><strong>${avg('humedad_pct')===null?'—':fmt(avg('humedad_pct'),1)}</strong><small>H % · dato descriptivo</small></article><article><span>CE promedio</span><strong>${avg('ce_ms_cm')===null?'—':fmt(avg('ce_ms_cm'),2)}</strong><small>mS/cm · sin umbral asumido</small></article><article><span>Alertas observadas</span><strong>${alerts}</strong><small>Visuales, no diagnósticos</small></article></div><div class="calicata-trends"><section><span class="eyebrow">Trazabilidad</span><h3>Humedad por profundidad</h3><div class="trend-canvas"><canvas id="calicataHumidityChart"></canvas></div></section><section><span class="eyebrow">Trazabilidad</span><h3>Conductividad eléctrica</h3><div class="trend-canvas"><canvas id="calicataCeChart"></canvas></div></section><section><span class="eyebrow">Trazabilidad</span><h3>Temperatura del suelo</h3><div class="trend-canvas"><canvas id="calicataTempChart"></canvas></div></section></div><p class="data-note">Cada línea representa una profundidad. Las gráficas muestran la evolución registrada; no aplican umbrales agronómicos no confirmados.</p><section class="native-records"><span class="eyebrow">Historial</span><h3>Calicatas registradas</h3>${detail||'<div class="empty-state compact"><strong>Aún no existen registros para esta selección</strong><span>Cambia los filtros o registra una nueva calicata.</span></div>'}</section></div>`;
-    $('#calicataDashboardQuarter').onchange=event=>renderCalicataDashboard(event.target.value,$('#calicataDashboardProfile').value);
-    $('#calicataDashboardProfile').onchange=event=>renderCalicataDashboard($('#calicataDashboardQuarter').value,event.target.value);
-    renderCalicataTrend('calicataHumidityChart',rows,'humedad_pct','H %','#397653');
-    renderCalicataTrend('calicataCeChart',rows,'ce_ms_cm','mS/cm','#8a6848');
-    renderCalicataTrend('calicataTempChart',rows,'temperatura_c','°C','#c16c4d');
+  function renderCalicataHistory(canvasId, rows, key, unit, color) {
+    calicataCharts[canvasId]?.destroy();
+    const canvas = $(`#${canvasId}`); if (!canvas || !globalThis.Chart) return;
+    const ordered = [...rows].sort((a, b) => calicataDateTime(a).localeCompare(calicataDateTime(b)) || String(a.id).localeCompare(String(b.id)));
+    const depths = [...new Set(ordered.flatMap(row => calicataReadings(row).map(item => Number(item.profundidad_cm))).filter(finite))].sort((a, b) => a - b);
+    const labels = ordered.map(row => `${dateLabel(row.fecha)} · ${calicataQuarter(row).codigo || 'Cuartel'}${calicataLocation(row) !== 'Ubicación no estructurada' ? ` · ${calicataLocation(row)}` : ''}`);
+    const palette = [color, '#d49b3d', '#4f84a6', '#8a6848', '#8b5689', '#6e8c55'];
+    const datasets = depths.map((depth, index) => ({ label: `${fmt(depth, 0)} cm`, data: ordered.map(row => calicataStats(calicataValues(calicataReadings(row), key, depth))?.avg ?? null), borderColor: palette[index % palette.length], backgroundColor: palette[index % palette.length], spanGaps: false, tension: .2, pointRadius: 3, pointHoverRadius: 5 }));
+    calicataCharts[canvasId] = new globalThis.Chart(canvas, { type: 'line', data: { labels, datasets }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: false, title: { display: true, text: unit } }, x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } } }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { afterLabel: context => { const row = ordered[context.dataIndex]; const depth = depths[context.datasetIndex]; const stat = calicataStats(calicataValues(calicataReadings(row), key, depth)); return stat ? `Prof. ${depth} cm · n=${stat.count} · ${fmt(stat.min, 1)}–${fmt(stat.max, 1)}` : 'No registrada'; } } } } } });
+  }
+
+  async function renderCalicataDashboard(quarterId = '', profile = '', suppliedFilters = {}) {
+    $('#panelFrameWrap').innerHTML = '<div class="empty-state"><strong>Cargando calicatas…</strong><span>Consultando registros actuales de Supabase.</span></div>';
+    const result = await state.db.from('calicatas').select('*,cuarteles(codigo,cultivo,variedad),lecturas_calicata(*),observaciones_calicata(*)').eq('activo', true).order('fecha', { ascending: false }).order('hora', { ascending: false }).limit(2000);
+    if (result.error) { console.error(result.error); $('#panelFrameWrap').innerHTML = '<div class="empty-state"><strong>No fue posible cargar las calicatas</strong><span>Revisa la conexión, permisos de lectura y vuelve a intentar.</span></div>'; return false; }
+    const allRows = [...new Map((result.data || []).filter(row => row?.id).map(row => [String(row.id), row])).values()];
+    if (allRows.length) {
+      const photoResult = await state.db.from('fotos_calicata').select('id,calicata_id,url,storage_path').in('calicata_id', allRows.map(row => row.id));
+      if (!photoResult.error) allRows.forEach(row => { row.fotos_calicata = (photoResult.data || []).filter(photo => String(photo.calicata_id) === String(row.id)); });
+    }
+    const filters = { quarterId, profile, crop: '', variety: '', date: '', depth: '', location: '', ...suppliedFilters };
+    const rows = calicataFilteredRows(allRows, filters).sort((a, b) => calicataDateTime(b).localeCompare(calicataDateTime(a)));
+    const allReadings = rows.flatMap(calicataReadings);
+    const globalStats = { humedad_pct: calicataStats(calicataValues(allReadings, 'humedad_pct')), ce_ms_cm: calicataStats(calicataValues(allReadings, 'ce_ms_cm')), temperatura_c: calicataStats(calicataValues(allReadings, 'temperatura_c')) };
+    const quarterSelected = Boolean(filters.quarterId);
+    const latest = rows.find(calicataRowHasValidReading) || rows[0];
+    const latestRows = latest ? [latest] : [];
+    const evaluatedQuarters = unique(allRows.map(row => calicataQuarter(row).codigo || row.cuartel_id));
+    const latestDate = allRows.map(row => row.fecha).filter(Boolean).sort().at(-1);
+    const complete = rows.filter(calicataComplete).length; const allComplete = allRows.filter(calicataComplete).length; const partial = Math.max(0, rows.length - complete);
+    const profiles = CALICATA_PROFILES.map(([code, label]) => `<option value="${code}" ${filters.profile === code ? 'selected' : ''}>${label}</option>`).join('');
+    const crops = unique(allRows.map(row => calicataQuarter(row).cultivo)); const varieties = unique(allRows.map(row => calicataQuarter(row).variedad)); const locations = unique(allRows.map(calicataLocation));
+    const depths = [...new Set(allRows.flatMap(row => calicataReadings(row).map(item => Number(item.profundidad_cm))).filter(finite))].sort((a, b) => a - b);
+    const selectedQuarter = latest ? calicataQuarter(latest) : {};
+    const selectedReadings = latestRows.flatMap(calicataReadings);
+    const selectedDepths = [...new Set([...CALICATA_DISPLAY_DEPTHS, ...selectedReadings.map(item => Number(item.profundidad_cm)).filter(finite)])].sort((a, b) => a - b);
+    const depthRows = selectedDepths.map(depth => { const humidity = calicataStats(calicataValues(selectedReadings, 'humedad_pct', depth, filters.profile)); const ce = calicataStats(calicataValues(selectedReadings, 'ce_ms_cm', depth, filters.profile)); const temp = calicataStats(calicataValues(selectedReadings, 'temperatura_c', depth, filters.profile)); return `<tr><th>${fmt(depth, 0)} cm</th><td>${calicataStatValue(humidity, 1, '%')}<small>${calicataStatDetail(humidity, 1, '%')}</small></td><td>${calicataStatValue(ce, 2, 'mS/cm')}<small>${calicataStatDetail(ce, 2, 'mS/cm')}</small></td><td>${calicataStatValue(temp, 1, '°C')}<small>${calicataStatDetail(temp, 1, '°C')}</small></td></tr>`; }).join('');
+    const pointRows = selectedDepths.map(depth => { const values = CALICATA_PROFILES.map(([code]) => calicataStats(calicataValues(selectedReadings, 'humedad_pct', depth, code))?.avg ?? null); const average = calicataStats(values.filter(finite))?.avg ?? null; return `<tr><th>${fmt(depth, 0)} cm</th>${values.map(value => `<td>${finite(value) ? `${fmt(value, 1)}%` : 'No registrada'}</td>`).join('')}<td>${finite(average) ? `${fmt(average, 2)}%` : 'No registrada'}</td></tr>`; }).join('');
+    const detail = rows.map(row => { const quarter = calicataQuarter(row); const readingCount = calicataReadings(row).reduce((sum, item) => sum + ['humedad_pct', 'ce_ms_cm', 'temperatura_c'].filter(key => finite(item[key])).length, 0); const observations = (row.observaciones_calicata || []).length; const photos = (row.fotos_calicata || []).length; return `<article><div><b>${esc(quarter.codigo || 'Cuartel')} · ${dateLabel(row.fecha)}</b><small>${esc([quarter.cultivo, quarter.variedad, calicataLocation(row), row.responsable].filter(Boolean).join(' · ') || 'Registro de calicata')}</small></div><span class="record-state">${readingCount} mediciones · ${observations} observaciones${photos ? ` · ${photos} fotos` : ''}</span></article>`; }).join('');
+    const syncText = navigator.onLine ? `En línea · consulta directa a Supabase · ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}` : 'Sin conexión · se muestran los últimos datos disponibles';
+    const globalObservationCount = calicataObservationRows(allRows).length;
+    const globalKpis = `<div class="native-kpis calicata-global-kpis"><article><span>Calicatas registradas</span><strong>${allRows.length}</strong><small>${allComplete} completas · ${Math.max(0, allRows.length - allComplete)} parciales</small></article><article><span>Cuarteles evaluados</span><strong>${evaluatedQuarters.length}</strong><small>Con al menos un registro activo</small></article><article><span>Última evaluación</span><strong>${latestDate ? dateLabel(latestDate) : 'No registrada'}</strong><small>Fecha más reciente</small></article><article><span>Humedad promedio global</span><strong>${calicataStatValue(globalStats.humedad_pct, 1, '%')}</strong><small>Basado en ${globalStats.humedad_pct?.count || 0} mediciones válidas</small></article><article><span>CE promedio global</span><strong>${calicataStatValue(globalStats.ce_ms_cm, 2, 'mS/cm')}</strong><small>Basado en ${globalStats.ce_ms_cm?.count || 0} mediciones válidas</small></article><article><span>Temperatura promedio global</span><strong>${calicataStatValue(globalStats.temperatura_c, 1, '°C')}</strong><small>Basado en ${globalStats.temperatura_c?.count || 0} mediciones válidas</small></article><article><span>Observaciones de terreno</span><strong>${globalObservationCount}</strong><small>Ingresadas desde Calicatas Campo · no diagnóstico</small></article><article><span>Estado de sincronización</span><strong class="sync-kpi">${navigator.onLine ? 'En línea' : 'Offline'}</strong><small>${esc(syncText)}</small></article></div>`;
+    const quarterKpis = `<div class="native-kpis calicata-global-kpis"><article><span>Última evaluación válida</span><strong>${latest?.fecha ? dateLabel(latest.fecha) : 'No registrada'}</strong><small>${esc([selectedQuarter.cultivo, selectedQuarter.variedad].filter(Boolean).join(' · ') || 'Cultivo y variedad sin información')}</small></article><article><span>Calicatas del cuartel</span><strong>${rows.length}</strong><small>${complete} completas · ${partial} parciales</small></article><article><span>Humedad total del perfil</span><strong>${calicataStatValue(calicataStats(calicataValues(selectedReadings, 'humedad_pct', null, filters.profile)), 1, '%')}</strong><small>Basado en ${calicataStats(calicataValues(selectedReadings, 'humedad_pct', null, filters.profile))?.count || 0} mediciones válidas</small></article><article><span>Horas desde el último riego</span><strong>${finite(latest?.horas_desde_ultimo_riego) ? `${fmt(latest.horas_desde_ultimo_riego, 1)} h` : 'No registrada'}</strong><small>Desde la última calicata válida</small></article><article><span>Profundidad efectiva de raíces</span><strong>${finite(latest?.profundidad_efectiva_raices_cm) ? `${fmt(latest.profundidad_efectiva_raices_cm, 0)} cm` : 'No registrada'}</strong><small>Dato ingresado en terreno</small></article><article><span>Estado de bulbos</span><strong>${esc(latest?.union_bulbos || 'No registrada')}</strong><small>${esc(calicataLocation(latest || {}))}</small></article></div>`;
+    const alertsMessage = '<div class="calicata-threshold-note"><b>Sin umbrales agronómicos configurados.</b> Se muestran datos descriptivos y observaciones de terreno.</div>';
+    $('#panelFrameWrap').innerHTML = `<div class="native-dashboard calicatas"><div class="calicata-action"><button class="primary-button" data-go="calicata" type="button">＋ Registrar nueva calicata</button><span>Fuente: Calicatas Campo · solo visualización y análisis aquí</span></div><section class="calicata-filters"><label>Cuartel<select id="calicataDashboardQuarter"><option value="">Todos los cuarteles</option>${state.quarters.map(item => `<option value="${esc(item.id)}" ${String(item.id) === String(filters.quarterId) ? 'selected' : ''}>${esc(item.codigo)} · ${esc(item.cultivo || 'Sin cultivo')}</option>`).join('')}</select></label><label>Punto de medición<select id="calicataDashboardProfile"><option value="" ${!filters.profile ? 'selected' : ''}>Todos: centro · izquierda · derecha</option>${profiles}</select></label><label>Cultivo<select id="calicataDashboardCrop"><option value="">Todos los cultivos</option>${crops.map(value => `<option value="${esc(value)}" ${normal(value) === normal(filters.crop) ? 'selected' : ''}>${esc(value)}</option>`).join('')}</select></label><label>Variedad<select id="calicataDashboardVariety"><option value="">Todas las variedades</option>${varieties.map(value => `<option value="${esc(value)}" ${normal(value) === normal(filters.variety) ? 'selected' : ''}>${esc(value)}</option>`).join('')}</select></label><label>Fecha<input id="calicataDashboardDate" type="date" value="${esc(filters.date)}"></label><label>Profundidad<select id="calicataDashboardDepth"><option value="">Todas las profundidades</option>${depths.map(value => `<option value="${value}" ${String(value) === String(filters.depth) ? 'selected' : ''}>${fmt(value, 0)} cm</option>`).join('')}</select></label><label>Ubicación/zona<select id="calicataDashboardLocation"><option value="">Todas las ubicaciones</option>${locations.map(value => `<option value="${esc(value)}" ${normal(value) === normal(filters.location) ? 'selected' : ''}>${esc(value)}</option>`).join('')}</select></label></section>${quarterSelected ? `<div class="calicata-view-label"><span class="eyebrow">Análisis específico</span><b>${esc(selectedQuarter.codigo || 'Cuartel seleccionado')}</b><small>Se utiliza la última calicata válida registrada para el detalle.</small></div>${quarterKpis}<section class="native-records"><span class="eyebrow">Perfil de la última calicata</span><h3>Humedad, CE y temperatura por profundidad</h3><div class="calicata-table-wrap"><table class="calicata-table"><thead><tr><th>Profundidad</th><th>Humedad</th><th>CE</th><th>Temperatura</th></tr></thead><tbody>${depthRows || '<tr><td colspan="4">No registrada</td></tr>'}</tbody></table></div></section><section class="native-records"><span class="eyebrow">Distribución dentro del perfil</span><h3>Comparación centro · izquierda · derecha</h3><div class="calicata-table-wrap"><table class="calicata-table"><thead><tr><th>Profundidad</th><th>Centro/corona</th><th>Izquierda</th><th>Derecha</th><th>Promedio</th></tr></thead><tbody>${pointRows || '<tr><td colspan="5">No registrada</td></tr>'}</tbody></table></div></section>` : globalKpis}<section class="calicata-chart-grid"><section class="native-chart"><span class="eyebrow">Perfil descriptivo</span><h3>${quarterSelected ? `Humedad promedio por profundidad — ${esc(selectedQuarter.codigo || 'cuartel')}` : 'Humedad promedio por profundidad — conjunto de calicatas'}</h3><div class="trend-canvas"><canvas id="calicataHumidityProfileChart"></canvas></div><p class="data-note">Promedios por profundidad; cero es válido y una profundidad sin mediciones aparece como “No registrada”.</p></section><section class="native-chart"><span class="eyebrow">Conductividad eléctrica</span><h3>CE promedio por profundidad</h3><div class="trend-canvas"><canvas id="calicataCeAverageChart"></canvas></div></section><section class="native-chart"><span class="eyebrow">Conductividad eléctrica</span><h3>CE máxima por profundidad</h3><div class="trend-canvas"><canvas id="calicataCeMaxChart"></canvas></div></section><section class="native-chart"><span class="eyebrow">Temperatura</span><h3>Temperatura promedio por profundidad</h3><div class="trend-canvas"><canvas id="calicataTempProfileChart"></canvas></div></section></section><section class="native-chart"><span class="eyebrow">Histórico por fecha</span><h3>Tendencia histórica de humedad</h3>${rows.length < 2 ? '<div class="empty-state compact"><strong>Se necesita más de una evaluación para mostrar una tendencia histórica.</strong></div>' : '<div class="trend-canvas"><canvas id="calicataHumidityHistoryChart"></canvas></div>'}</section><section class="native-records"><span class="eyebrow">Observaciones y umbrales</span><h3>Observaciones de terreno</h3>${calicataObservationMarkup(quarterSelected ? latestRows : rows)}${alertsMessage}</section><section class="native-records"><span class="eyebrow">Historial sincronizado</span><h3>Registros de la fuente</h3>${detail || '<div class="empty-state compact"><strong>Aún no existen registros para esta selección</strong><span>Cambia los filtros o registra una nueva calicata en Calicatas Campo.</span></div>'}</section></div>`;
+    const rerender = () => { const next = calicataFilterValues(); renderCalicataDashboard(next.quarterId, next.profile, next); };
+    ['#calicataDashboardQuarter', '#calicataDashboardProfile', '#calicataDashboardCrop', '#calicataDashboardVariety', '#calicataDashboardDate', '#calicataDashboardDepth', '#calicataDashboardLocation'].forEach(selector => { const control = $(selector); if (control) control.addEventListener(control.type === 'date' ? 'change' : 'change', rerender); });
+    const chartRows = quarterSelected ? latestRows : rows;
+    renderCalicataDepthChart('calicataHumidityProfileChart', chartRows, 'humedad_pct', 'H %', '#397653', 'Humedad promedio', filters.profile);
+    renderCalicataDepthChart('calicataCeAverageChart', chartRows, 'ce_ms_cm', 'mS/cm', '#8a6848', 'CE promedio', filters.profile);
+    const ceMaxCanvas = $('#calicataCeMaxChart');
+    if (ceMaxCanvas) { const grouped = calicataGroupedDepth(chartRows, 'ce_ms_cm', filters.profile); calicataCharts.calicataCeMaxChart?.destroy(); calicataCharts.calicataCeMaxChart = new globalThis.Chart(ceMaxCanvas, { type: 'bar', data: { labels: grouped.map(item => `${fmt(item.depth, 0)} cm`), datasets: [{ label: 'CE máxima', data: grouped.map(item => item.stats?.max ?? null), backgroundColor: '#b6533c', borderRadius: 7, maxBarThickness: 44 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'mS/cm' } } }, plugins: { legend: { display: false } } } }); }
+    renderCalicataDepthChart('calicataTempProfileChart', chartRows, 'temperatura_c', '°C', '#c16c4d', 'Temperatura promedio', filters.profile);
+    if (rows.length >= 2) renderCalicataHistory('calicataHumidityHistoryChart', rows, 'humedad_pct', 'H %', '#397653');
+    return true;
   }
 
   async function loadTechnical() {
