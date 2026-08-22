@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+test("calicatas registration opens the dedicated app and hides the location filter", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const CALICATAS_APP_URL = 'https:\/\/bastianvargas790-maker\.github\.io\/\-ficha-cerezo-agricola-yoye\.\/calicatas\/registro-v16\.html\?release=dedicated-v21-2'/);
+  assert.match(appSource, /href="\$\{CALICATAS_APP_URL\}" target="_blank" rel="noopener noreferrer">＋ Registrar nueva calicata<\/a>/);
+  assert.match(appSource, /\$\('#calicataDashboardLocation'\)\?\.closest\('label'\)\?\.remove\(\)/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 
