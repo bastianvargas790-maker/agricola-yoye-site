@@ -126,6 +126,7 @@ img { max-width: 100%; }
 .filter-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
 .filter-grid label, .sort-control, .form-grid label, #irrigationForm > .form-step > label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--muted); font-size: .72rem; font-weight: 800; }
 select, input, textarea { width: 100%; min-height: 46px; padding: 10px 12px; color: var(--ink); background: white; border: 1px solid #cfd9cf; border-radius: 12px; }
+select[aria-invalid="true"], input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb,var(--danger) 18%,transparent); }
 textarea { resize: vertical; }
 .toolbar-actions { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
 .toolbar-actions .sort-control { margin-right: auto; }

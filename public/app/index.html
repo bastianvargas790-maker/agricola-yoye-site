@@ -118,7 +118,7 @@
       <form id="irrigationForm" novalidate>
         <section class="form-step active" data-step="1">
           <h2>Identificación</h2>
-          <div class="form-grid"><label>Cuartel <select id="irrigationQuarter" required><option value="">Selecciona un cuartel</option></select></label><label>Fecha <input id="irrigationDate" type="date" required></label><label class="span-2">Estado fenológico <input id="irrigationPhenology" type="text" maxlength="120" placeholder="Opcional"></label></div>
+          <div class="form-grid"><label>Cuartel <select id="irrigationQuarter" required aria-describedby="formMessage"><option value="">Selecciona un cuartel</option></select></label><label>Fecha <input id="irrigationDate" type="date" required aria-describedby="formMessage"></label><label class="span-2">Estado fenológico <input id="irrigationPhenology" type="text" maxlength="120" placeholder="Opcional"></label></div>
         </section>
         <section class="form-step" data-step="2">
           <h2>Demanda y programación</h2>

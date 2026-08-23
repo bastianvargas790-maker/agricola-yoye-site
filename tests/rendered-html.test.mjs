@@ -28,6 +28,16 @@ test("quarter search ranks exact/prefix code matches first and filters collapse 
   assert.match(html, /<details class="filter-disclosure">\s*<summary>Filtros<\/summary>/);
 });
 
+test("irrigation form errors are associated to fields via aria-invalid/aria-describedby", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/app/index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /function markFieldInvalid\(field, message\) \{/);
+  assert.match(appSource, /markFieldInvalid\(\$\('#irrigationQuarter'\), 'Selecciona un cuartel\.'\)/);
+  assert.match(html, /id="irrigationQuarter" required aria-describedby="formMessage"/);
+  assert.match(html, /id="irrigationDate" type="date" required aria-describedby="formMessage"/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 

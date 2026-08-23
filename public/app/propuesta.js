@@ -1139,17 +1139,24 @@
   }
 
   function validateCurrentStep() {
+    $$('#irrigationForm [aria-invalid="true"]').forEach(field => field.removeAttribute('aria-invalid'));
     if (state.formStep === 1) {
-      if (!$('#irrigationQuarter').value) return 'Selecciona un cuartel.';
-      if (!$('#irrigationDate').value) return 'Selecciona la fecha del riego.';
+      if (!$('#irrigationQuarter').value) return markFieldInvalid($('#irrigationQuarter'), 'Selecciona un cuartel.');
+      if (!$('#irrigationDate').value) return markFieldInvalid($('#irrigationDate'), 'Selecciona la fecha del riego.');
     }
     const active = $('.form-step.active');
     const invalid = [...active.querySelectorAll('input,select,textarea')].find(field => !field.checkValidity());
-    if (invalid) {
-      invalid.focus();
-      return invalid.validationMessage || 'Revisa los campos del paso actual.';
-    }
+    if (invalid) return markFieldInvalid(invalid, invalid.validationMessage || 'Revisa los campos del paso actual.');
     return '';
+  }
+
+  function markFieldInvalid(field, message) {
+    field.setAttribute('aria-invalid', 'true');
+    const descriptions = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+    descriptions.add('formMessage');
+    field.setAttribute('aria-describedby', [...descriptions].join(' '));
+    field.focus();
+    return message;
   }
 
   function calculateEtc() {
