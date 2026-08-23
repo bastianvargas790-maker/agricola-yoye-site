@@ -10,6 +10,15 @@ test("calicatas registration opens the dedicated app and hides the location filt
   assert.match(appSource, /\$\('#calicataDashboardLocation'\)\?\.closest\('label'\)\?\.remove\(\)/);
 });
 
+test("operational panel dates normalize Google Sheets Date(y,m,d) values", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const gvizDateLabel = value => \{/);
+  assert.match(appSource, /\/\^Date\\\(\(\\d\+\),\(\\d\+\),\(\\d\+\)\//);
+  assert.match(appSource, /gvizDateLabel\(field\(row, \['fecha'\]\)\)/);
+  assert.doesNotMatch(appSource, /field\(row, \['caseta'\]\), field\(row, \['equipo'\]\), field\(row, \['fecha'\]\)/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 

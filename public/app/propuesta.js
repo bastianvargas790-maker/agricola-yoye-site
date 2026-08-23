@@ -8,6 +8,16 @@
   const numberOrNull = value => value === '' || value == null || !Number.isFinite(Number(value)) ? null : Number(value);
   const finite = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
   const dateLabel = value => value ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`)) : 'Sin información';
+  const gvizDateLabel = value => {
+    if (value === null || value === undefined || value === '') return null;
+    const match = /^Date\((\d+),(\d+),(\d+)/.exec(String(value));
+    if (match) {
+      const [, year, month, day] = match.map(Number);
+      return new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(year, month, day, 12));
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? String(value) : new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(parsed);
+  };
   const formatHa = value => finite(value) ? `${Number(value).toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha` : 'Sin información';
   const fmt = (value, digits = 1) => finite(value) ? Number(value).toLocaleString('es-CL', { maximumFractionDigits: digits }) : '—';
   const unique = values => [...new Set(values.filter(Boolean).map(value => String(value).trim()))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
@@ -658,7 +668,7 @@
     }).join('');
     const details = rows.slice(0, 60).map(row => {
       const visibleStatus = key === 'acid' ? field(row, ['estado aplicacion', 'estado de aplicacion']) : key === 'descole' ? field(row, ['estado descole']) : field(row, ['clasificacion', 'estado', 'resultado']);
-      return `<article><div><b>${esc(rowCode(row))}</b><small>${esc([field(row, ['caseta']), field(row, ['equipo']), field(row, ['fecha'])].filter(Boolean).join(' · ') || 'Registro conectado')}</small></div><span class="record-state">${esc(visibleStatus || 'Sin estado')}</span></article>`;
+      return `<article><div><b>${esc(rowCode(row))}</b><small>${esc([field(row, ['caseta']), field(row, ['equipo']), gvizDateLabel(field(row, ['fecha']))].filter(Boolean).join(' · ') || 'Registro conectado')}</small></div><span class="record-state">${esc(visibleStatus || 'Sin estado')}</span></article>`;
     }).join('');
     $('#panelFrameWrap').innerHTML = `<div class="native-dashboard ${key}"><div class="native-kpis">${cards.map(([label, value, unit]) => `<article><span>${label}</span><strong>${typeof value === 'string' ? esc(value) : value === null ? '—' : fmt(value, 1)}</strong><small>${unit}</small></article>`).join('')}</div><section class="native-chart"><header><div><span class="eyebrow">Comparación</span><h3>${key === 'aforo' ? 'Resultados por sector' : 'Avance por grupo'}</h3></div></header><div class="native-bars">${bars || '<p>Sin grupos reconocibles.</p>'}</div></section><section class="native-records"><span class="eyebrow">Detalle</span><h3>Registros de la fuente</h3>${details}</section></div>`;
   }
