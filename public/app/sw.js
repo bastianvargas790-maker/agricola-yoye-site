@@ -1,4 +1,4 @@
-const CACHE = 'yoye-mobile-v27';
+const CACHE = 'yoye-mobile-v28-logo-oficial';
 const SHELL = [
   './',
   './index.html',
@@ -12,11 +12,10 @@ const SHELL = [
   '../assets/private-app.css?v=20260811-5',
   '../assets/shared-auth.js?v=20260811-6',
   '../assets/yoye-logo-green.png',
-  '../assets/icons/favicon.svg',
-  '../assets/icons/apple-touch-icon.png',
-  '../assets/icons/pwa-192.png',
-  '../assets/icons/pwa-512.png',
-  '../assets/icons/maskable-512.png',
+  '../assets/icons/yoye-shortcut-192.png',
+  '../assets/icons/yoye-shortcut-512.png',
+  '../assets/icons/yoye-shortcut-maskable-512.png',
+  '../assets/icons/yoye-apple-touch-180.png',
   '../assets/img/portada/cerezo.webp',
   '../assets/img/portada/nogal.webp',
   '../assets/img/portada/ciruelo.webp',

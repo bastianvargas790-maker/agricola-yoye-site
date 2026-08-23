@@ -13,12 +13,12 @@
   "lang": "es-CL",
   "categories": ["business", "productivity", "utilities"],
   "icons": [
-    { "src": "../assets/icons/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "../assets/icons/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "../assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "../assets/icons/yoye-shortcut-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../assets/icons/yoye-shortcut-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../assets/icons/yoye-shortcut-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Registrar riego", "short_name": "Nuevo riego", "url": "./#riego", "icons": [{ "src": "../assets/icons/pwa-192.png", "sizes": "192x192" }] },
-    { "name": "Ver cuarteles", "short_name": "Cuarteles", "url": "./#cuarteles", "icons": [{ "src": "../assets/icons/pwa-192.png", "sizes": "192x192" }] }
+    { "name": "Registrar riego", "short_name": "Nuevo riego", "url": "./#riego", "icons": [{ "src": "../assets/icons/yoye-shortcut-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Ver cuarteles", "short_name": "Cuarteles", "url": "./#cuarteles", "icons": [{ "src": "../assets/icons/yoye-shortcut-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

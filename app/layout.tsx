@@ -15,12 +15,17 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Agrícola Yoye",
   description: "Gestión móvil privada de cultivos, riego y paneles operacionales.",
+  manifest: "/app/manifest.webmanifest",
   other: {
     "codex-preview": "development",
   },
   icons: {
-    icon: "/assets/icons/favicon.svg",
-    shortcut: "/assets/icons/favicon.svg",
+    icon: [
+      { url: "/assets/icons/yoye-shortcut-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/assets/icons/yoye-shortcut-512.png", type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: "/assets/icons/yoye-shortcut-192.png",
+    apple: "/assets/icons/yoye-apple-touch-180.png",
   },
 };
 
