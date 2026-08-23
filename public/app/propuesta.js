@@ -820,12 +820,24 @@
     });
     const sort = $('#quarterSort').value;
     rows.sort((a, b) => {
+      if (term) {
+        const relevance = quarterSearchRank(a, term) - quarterSearchRank(b, term);
+        if (relevance) return relevance;
+      }
       if (sort === 'crop') return String(a.cultivo || '').localeCompare(String(b.cultivo || ''), 'es') || String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
       if (sort === 'surface-desc') return (Number(b.superficie_ha) || -1) - (Number(a.superficie_ha) || -1);
       if (sort === 'updated') return String(b.actualizado_en || '').localeCompare(String(a.actualizado_en || ''));
       return String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true });
     });
     return rows;
+  }
+
+  function quarterSearchRank(quarter, term) {
+    const code = normal(quarter.codigo);
+    if (code === term) return 0;
+    if (code.startsWith(term)) return 1;
+    if ([quarter.cultivo, quarter.variedad].some(value => normal(value) === term)) return 2;
+    return 3;
   }
 
   function renderQuarters() {

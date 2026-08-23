@@ -19,6 +19,15 @@ test("operational panel dates normalize Google Sheets Date(y,m,d) values", async
   assert.doesNotMatch(appSource, /field\(row, \['caseta'\]\), field\(row, \['equipo'\]\), field\(row, \['fecha'\]\)/);
 });
 
+test("quarter search ranks exact/prefix code matches first and filters collapse on mobile", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/app/index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /function quarterSearchRank\(quarter, term\) \{/);
+  assert.match(appSource, /quarterSearchRank\(a, term\) - quarterSearchRank\(b, term\)/);
+  assert.match(html, /<details class="filter-disclosure">\s*<summary>Filtros<\/summary>/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 

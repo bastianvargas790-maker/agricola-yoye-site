@@ -66,12 +66,15 @@
       <div class="page-heading"><span class="eyebrow">Base compartida</span><h1>Cuarteles</h1><p>Toca una tarjeta para abrir su dashboard individual.</p></div>
       <div class="toolbar-card">
         <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Buscar cuartel</span><input id="quarterSearch" type="search" placeholder="Buscar código, cultivo o variedad"></label>
-        <div class="filter-grid">
-          <label>Cultivo<select id="filterCrop"><option value="">Todos</option></select></label>
-          <label>Caseta<select id="filterHouse"><option value="">Todas</option></select></label>
-          <label>Equipo<select id="filterEquipment"><option value="">Todos</option></select></label>
-          <label>Sonda<select id="filterProbe"><option value="">Todas</option><option value="yes">Con sonda</option><option value="no">Sin sonda</option></select></label>
-        </div>
+        <details class="filter-disclosure">
+          <summary>Filtros</summary>
+          <div class="filter-grid">
+            <label>Cultivo<select id="filterCrop"><option value="">Todos</option></select></label>
+            <label>Caseta<select id="filterHouse"><option value="">Todas</option></select></label>
+            <label>Equipo<select id="filterEquipment"><option value="">Todos</option></select></label>
+            <label>Sonda<select id="filterProbe"><option value="">Todas</option><option value="yes">Con sonda</option><option value="no">Sin sonda</option></select></label>
+          </div>
+        </details>
         <div class="toolbar-actions">
           <label class="sort-control">Ordenar<select id="quarterSort"><option value="code">Código</option><option value="crop">Cultivo</option><option value="surface-desc">Mayor superficie</option><option value="updated">Actualización</option></select></label>
           <button class="secondary-button" id="refreshQuarters" type="button">↻ Actualizar</button>
