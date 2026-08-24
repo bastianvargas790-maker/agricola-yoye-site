@@ -52,6 +52,31 @@ test("crop technical library marks spec topics without a verified source as pend
   }
 });
 
+test("cuartel equivalences apply the confirmed fusion/format decisions and nothing else", async () => {
+  await import("../public/app/cuartel-equivalencias.js");
+  const canonical = globalThis.YOYE_CANONICAL_CUARTEL;
+
+  assert.equal(canonical('20'), '20-18');
+  assert.equal(canonical('18'), '20-18');
+  assert.equal(canonical('30'), '30-32');
+  assert.equal(canonical('32'), '30-32');
+  assert.equal(canonical('40 A'), '40-A');
+  assert.equal(canonical('40B'), '40-B');
+  // Isla and cuartel 1 keep their own identity — CU is measured on them
+  // independently even though irrigation water belongs to another sector.
+  assert.equal(canonical('Isla'), 'Isla');
+  assert.equal(canonical('1'), '1');
+  // 34/29/39 stay split as in Descole/Ácido — not merged back together.
+  assert.equal(canonical('34'), '34');
+  assert.equal(canonical('34-1'), '34-1');
+  assert.equal(canonical('29 nuevo'), '29 nuevo');
+
+  const html = await readFile(new URL("../public/app/index.html", import.meta.url), "utf8");
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+  assert.match(html, /<script defer src="cuartel-equivalencias\.js/);
+  assert.match(appSource, /YOYE_CANONICAL_CUARTEL/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 

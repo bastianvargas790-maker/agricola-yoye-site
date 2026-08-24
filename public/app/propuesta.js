@@ -398,8 +398,9 @@
   const rowSurface = row => numberOrNull(field(row, ['superficie ha', 'superficie', 'hectareas', 'ha']));
   const rowCode = row => {
     const rawCode = field(row, ['ID_Cuartel', 'cuartel', 'codigo', 'sector', 'valvula']);
-    if (rawCode === null || rawCode === undefined || String(rawCode).trim() === '') return 'Sin identificación';
-    const code = String(rawCode).trim();
+    const canonicalize = globalThis.YOYE_CANONICAL_CUARTEL || (value => value === null || value === undefined ? null : String(value).trim());
+    const code = canonicalize(rawCode);
+    if (!code) return 'Sin identificación';
     return /^C\s*-/i.test(code) ? code.replace(/^C\s*-/i, 'C-') : `C-${code}`;
   };
   const plainNoApply = status => status === 'no aplica';
