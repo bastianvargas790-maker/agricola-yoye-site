@@ -639,10 +639,10 @@
           const evaluated = rows.map(row => ({ row, cu: numberOrNull(field(row, ['CU'])) })).filter(item => finite(item.cu));
           const values = evaluated.map(item => item.cu);
           const average = values.length ? values.reduce((a,b) => a+b, 0) / values.length : null;
-          // El Dashboard oficial de AFORO RINCONADA define el rango
-          // aceptable como CU >= 70 %. Mantener este criterio numérico evita
-          // depender de etiquetas como "Bueno" o "Medio".
-          const accepted = evaluated.filter(item => item.cu >= 70).length;
+          // "Aceptable" = cualquier nivel salvo "Bajo" (Excelente/Bueno/Medio),
+          // usando el mismo clasificador que Aforo Rinconada -- ver
+          // aforo-formulas.js. No reimplementar el umbral acá.
+          const accepted = evaluated.filter(item => globalThis.YOYE_AFORO_FORMULAS?.clasificarCU(item.cu) !== 'Bajo').length;
           const best = evaluated.reduce((winner, item) => !winner || item.cu > winner.cu ? item : winner, null);
           const worst = evaluated.reduce((loser, item) => !loser || item.cu < loser.cu ? item : loser, null);
           return [

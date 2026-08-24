@@ -84,6 +84,15 @@ test("Aforo panel links to the new Aforo Rinconada registration app", async () =
   assert.match(appSource, /external: AFORO_APP_URL/);
 });
 
+test("Aforo panel uses the shared classifier instead of a hardcoded CU threshold", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/app/index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /globalThis\.YOYE_AFORO_FORMULAS\?\.clasificarCU\(item\.cu\) !== 'Bajo'/);
+  assert.doesNotMatch(appSource, /item\.cu >= 70/);
+  assert.match(html, /aforo-formulas\.js/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 
