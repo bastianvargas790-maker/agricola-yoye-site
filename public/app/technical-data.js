@@ -1,3 +1,6 @@
+const YOYE_PENDING_TOPIC = 'Pendiente — todavía no hay una fuente verificada para este tema en la biblioteca del campo. No usar como recomendación hasta incorporar el respaldo.';
+const YOYE_PENDING_TOPICS = ['Descripción', 'Clima y suelo', 'Kc', 'Plagas', 'Enfermedades', 'Variedades y portainjertos', 'Deficiencias', 'Recomendaciones', 'Fuentes'];
+
 globalThis.YOYE_TECHNICAL_FALLBACK = {
   cerezo: {
     Fenología: 'Reposo invernal → yema hinchada → punta verde → botón blanco → floración → cuaja → crecimiento de fruto → envero → cosecha → postcosecha. Registrar el estado observado por variedad; no manejar Lapins, Santina, Brooks u otras variedades solo por calendario.',
@@ -42,3 +45,7 @@ globalThis.YOYE_TECHNICAL_FALLBACK = {
     'Poda y raleo': 'Conservar madera productiva joven, luz interior y carga acorde al vigor. El raleo temprano favorece calibre.'
   }
 };
+
+Object.values(globalThis.YOYE_TECHNICAL_FALLBACK).forEach(topics => {
+  YOYE_PENDING_TOPICS.forEach(topic => { if (!(topic in topics)) topics[topic] = YOYE_PENDING_TOPIC; });
+});

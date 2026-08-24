@@ -38,6 +38,20 @@ test("irrigation form errors are associated to fields via aria-invalid/aria-desc
   assert.match(html, /id="irrigationDate" type="date" required aria-describedby="formMessage"/);
 });
 
+test("crop technical library marks spec topics without a verified source as pending, not invented", async () => {
+  await import("../public/app/technical-data.js");
+  const guides = globalThis.YOYE_TECHNICAL_FALLBACK;
+  const pendingTopics = ["Descripción", "Clima y suelo", "Kc", "Plagas", "Enfermedades", "Variedades y portainjertos", "Deficiencias", "Recomendaciones", "Fuentes"];
+
+  for (const [crop, topics] of Object.entries(guides)) {
+    for (const topic of pendingTopics) {
+      assert.ok(topic in topics, `${crop} is missing a "${topic}" entry`);
+      assert.match(topics[topic], /^Pendiente —/, `${crop}.${topic} should be marked pending, not invented`);
+    }
+    assert.doesNotMatch(topics.Riego, /^Pendiente —/);
+  }
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 
