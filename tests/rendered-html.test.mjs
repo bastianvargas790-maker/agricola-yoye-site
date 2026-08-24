@@ -77,6 +77,13 @@ test("cuartel equivalences apply the confirmed fusion/format decisions and nothi
   assert.match(appSource, /YOYE_CANONICAL_CUARTEL/);
 });
 
+test("Aforo panel links to the new Aforo Rinconada registration app", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const AFORO_APP_URL = 'https:\/\/bastianvargas790-maker\.github\.io\/\-ficha-cerezo-agricola-yoye\.\/aforo-rinconada\/index\.html'/);
+  assert.match(appSource, /external: AFORO_APP_URL/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 

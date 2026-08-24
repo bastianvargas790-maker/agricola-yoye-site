@@ -23,6 +23,7 @@
   const unique = values => [...new Set(values.filter(Boolean).map(value => String(value).trim()))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   const todayIso = () => new Date().toISOString().slice(0, 10);
   const CALICATAS_APP_URL = 'https://bastianvargas790-maker.github.io/-ficha-cerezo-agricola-yoye./calicatas/registro-v16.html?release=dedicated-v21-2';
+  const AFORO_APP_URL = 'https://bastianvargas790-maker.github.io/-ficha-cerezo-agricola-yoye./aforo-rinconada/index.html';
   const CALICATA_PROFILES = [['linea_izquierda','Línea izquierda'],['punto_cero','Punto 0 · Corona'],['linea_derecha','Línea derecha']];
   const CALICATA_OPTIONS = {
     horizontes: ['Cambio de color','Cambio de textura','Cambio de estructura','Cambio de humedad','Piedras o grava','Capa endurecida o limitante','Napa o agua libre'],
@@ -68,8 +69,8 @@
       description: 'Coeficiente de uniformidad, presiones, clasificación y sectores que requieren atención.',
       source: '/api/panels?panel=aforo',
       gviz: 'https://docs.google.com/spreadsheets/d/1LvjVudRJOVSvECWLiUp8txZfB9aNLGvk-zWd5MY9o7A/gviz/tq?sheet=DB_Aforos&range=A1%3ACC1000&headers=1',
-      external: null,
-      note: 'Dashboard interno calculado desde DB_Aforos. La información se actualiza desde esta vista.'
+      external: AFORO_APP_URL,
+      note: 'Este panel resume el histórico de DB_Aforos. Los aforos nuevos se registran y sincronizan desde Aforo Rinconada.'
     },
     calicatas: {
       eyebrow: 'Suelo · Registro de calicatas',
