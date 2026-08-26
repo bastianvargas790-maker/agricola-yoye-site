@@ -1,16 +1,19 @@
-const CACHE = 'yoye-mobile-v28-logo-oficial';
+const CACHE = 'yoye-mobile-v29-offline-panels';
 const SHELL = [
   './',
   './index.html',
-  './propuesta.css?v=20260818-26',
-  './propuesta.js?v=20260818-28',
+  './propuesta.css?v=20260826-1',
+  './propuesta.js?v=20260826-1',
   './vendor/chart.umd.js?v=4.5.0',
   './technical-data.js?v=20260811-7',
+  './crop-guides.js?v=20260811-1',
+  './cuartel-equivalencias.js?v=20260823-1',
+  './aforo-formulas.js?v=20260823-1',
   './panel-snapshot.js?v=20260811-10',
   './fichas/cerezo.html',
   './manifest.webmanifest',
   '../assets/private-app.css?v=20260811-5',
-  '../assets/shared-auth.js?v=20260811-6',
+  '../assets/shared-auth.js?v=20260826-1',
   '../assets/yoye-logo-green.png',
   '../assets/icons/yoye-shortcut-192.png',
   '../assets/icons/yoye-shortcut-512.png',

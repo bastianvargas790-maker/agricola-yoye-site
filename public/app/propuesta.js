@@ -525,7 +525,8 @@
       globalThis[callback] = payload => {
         const rows = rowsFromGvizPayload(payload);
         cleanup();
-        rows.length ? resolve(rows) : reject(new Error(payload?.errors?.[0]?.detailed_message || 'La hoja no entregó registros.'));
+        if (rows.length) resolve(rows);
+        else reject(new Error(payload?.errors?.[0]?.detailed_message || 'La hoja no entregó registros.'));
       };
       script.onerror = () => { cleanup(); reject(new Error('No fue posible abrir la conexión directa con Google Sheets.')); };
       script.src = `${url}${url.includes('?') ? '&' : '?'}tqx=${encodeURIComponent(`out:json;responseHandler:${callback}`)}&refresh=${Date.now()}`;
@@ -735,10 +736,16 @@
     const crops = new Set(state.quarters.map(quarter => cropKey(quarter.cultivo)).filter(key => cropInfo[key]));
     const descole = operationalSummary('descole');
     const acid = operationalSummary('acid');
+    // Aforo has no field comparable to "completed surface" (its rows are
+    // classified by coefficient of uniformity, not a status/progress column),
+    // so this card intentionally shows the real record count instead of a
+    // fabricated percentage — see PROMPT_MAESTRO §1.
+    const aforoRows = state.operational.aforo?.rows || [];
     $('#homeKpis').innerHTML = `
       <button class="kpi primary kpi-action" data-go="mapa"><span>Superficie registrada</span><strong>${quartersWithArea.length ? formatHa(surface) : '—'}</strong><small>Ver mapa del campo ›</small></button>
       <button class="kpi kpi-action descole-kpi" data-open-panel="descole"><span>Campo descolado</span><strong>${descole.percent === null ? '—' : `${fmt(descole.percent, 1)}%`}</strong><small>${state.operational.descole?.updatedAt ? 'Ver detalle ›' : 'Conexión pendiente'}</small></button>
       <button class="kpi kpi-action acid-kpi" data-open-panel="acid"><span>Ácido aplicado</span><strong>${acid.percent === null ? '—' : `${fmt(acid.percent, 1)}%`}</strong><small>${state.operational.acid?.updatedAt ? 'Ver detalle ›' : 'Conexión pendiente'}</small></button>
+      <button class="kpi kpi-action aforo-kpi" data-open-panel="aforo"><span>Aforo Rinconada</span><strong>${aforoRows.length ? aforoRows.length : '—'}</strong><small>${state.operational.aforo?.updatedAt ? 'Aforos registrados · Ver dashboard ›' : 'Conexión pendiente'}</small></button>
       <button class="kpi kpi-action" data-go="cuarteles"><span>Cuarteles</span><strong>${state.quarters.length}</strong><small>${crops.size} cultivos · Ver base ›</small></button>`;
     $('#homeCrops').innerHTML = Object.keys(cropInfo).map(key => cropCard(key, true)).join('');
     $('#cropList').innerHTML = Object.keys(cropInfo).map(key => cropCard(key)).join('');
@@ -1288,7 +1295,7 @@
     $$('.depth-card', $('#calicataReadings')).forEach(card => {
       const depth = numberOrNull($('.depth-value', card).value);
       $$('fieldset[data-profile]', card).forEach(profile => {
-        const value = key => numberOrNull(`[data-reading="${key}"]` && $(`[data-reading="${key}"]`, profile).value);
+        const value = key => numberOrNull($(`[data-reading="${key}"]`, profile).value);
         const notMeasured = $('[data-reading="not_measured"]', profile).checked;
         rows.push({ perfil: profile.dataset.profile, profundidad_cm: depth, humedad_pct: notMeasured ? null : value('humedad_pct'), ce_ms_cm: notMeasured ? null : value('ce_ms_cm'), temperatura_c: notMeasured ? null : value('temperatura_c'), estado: notMeasured ? 'no_realizada' : 'medida' });
       });
@@ -1338,7 +1345,7 @@
     return { count: clean.length, avg: clean.reduce((sum, value) => sum + value, 0) / clean.length, min, max, range: max - min };
   };
   const calicataStatValue = (stats, digits, unit = '') => stats ? `${fmt(stats.avg, digits)}${unit ? ` ${unit}` : ''}` : 'No registrada';
-  const calicataStatDetail = (stats, digits, unit = '') => stats ? `mín. ${fmt(stats.min, digits)} · máx. ${fmt(stats.max, digits)} · rango ${fmt(stats.range, digits)} · ${stats.count} mediciones válidas` : 'No registrada';
+  const calicataStatDetail = (stats, digits, unit = '') => stats ? `mín. ${fmt(stats.min, digits)}${unit ? ` ${unit}` : ''} · máx. ${fmt(stats.max, digits)}${unit ? ` ${unit}` : ''} · rango ${fmt(stats.range, digits)}${unit ? ` ${unit}` : ''} · ${stats.count} mediciones válidas` : 'No registrada';
   const calicataRowHasValidReading = row => calicataReadings(row).some(item => ['humedad_pct', 'ce_ms_cm', 'temperatura_c'].some(key => finite(item[key])));
   const calicataComplete = row => [30, 60, 90].every(depth => calicataReadings(row).some(item => Number(item.profundidad_cm) === depth && ['humedad_pct', 'ce_ms_cm', 'temperatura_c'].some(key => finite(item[key]))));
   const calicataLocation = row => row?.ubicacion || row?.zona || row?.sector || 'Ubicación no estructurada';
@@ -1531,7 +1538,7 @@
       if (retry) { state.activePanel = retry.dataset.retryPanel; refreshActivePanel(); }
       handleTechnicalAction(event);
     });
-    addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); });
+    addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); loadOperationalData(true); });
     addEventListener('offline', () => { setConnection(false); updateOfflineQueueState(); });
     $('#connectionStatus').onclick = () => showStatus(navigator.onLine ? 'Conexión activa. Los registros nuevos se guardan en Supabase y se sincroniza la cola local.' : 'Sin conexión. Puedes registrar riegos; quedarán guardados en este dispositivo hasta recuperar señal.');
     ['#quarterSearch', '#filterCrop', '#filterHouse', '#filterEquipment', '#filterProbe', '#quarterSort'].forEach(selector => $(selector).addEventListener(selector === '#quarterSearch' ? 'input' : 'change', renderQuarters));
@@ -1609,18 +1616,27 @@
     $('#irrigationDate').value = todayIso();
     registerServiceWorker();
     updateOfflineQueueState();
-    addEventListener('yoye-auth-ready', async event => {
-      state.db = event.detail.client;
-      state.session = event.detail.session;
+    async function handleAuthReady(client, session) {
+      state.db = client;
+      state.session = session;
       if (!state.db || !state.session) return;
       await restoreCoreSnapshot();
       if (navigator.onLine) await refreshCoreData(false);
       await updateOfflineQueueState();
       await syncPendingIrrigations(false);
       const requested = location.hash.slice(1);
-      go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+      go(requested && $(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+    }
+
+    if (window.yoyeAuthState) {
+      handleAuthReady(window.yoyeAuthState.client, window.yoyeAuthState.session);
+    }
+
+    addEventListener('yoye-auth-ready', async event => {
+      await handleAuthReady(event.detail.client, event.detail.session);
     });
   }
 
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
