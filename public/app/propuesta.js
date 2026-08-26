@@ -1295,7 +1295,7 @@
     $$('.depth-card', $('#calicataReadings')).forEach(card => {
       const depth = numberOrNull($('.depth-value', card).value);
       $$('fieldset[data-profile]', card).forEach(profile => {
-        const value = key => numberOrNull(`[data-reading="${key}"]` && $(`[data-reading="${key}"]`, profile).value);
+        const value = key => numberOrNull($(`[data-reading="${key}"]`, profile).value);
         const notMeasured = $('[data-reading="not_measured"]', profile).checked;
         rows.push({ perfil: profile.dataset.profile, profundidad_cm: depth, humedad_pct: notMeasured ? null : value('humedad_pct'), ce_ms_cm: notMeasured ? null : value('ce_ms_cm'), temperatura_c: notMeasured ? null : value('temperatura_c'), estado: notMeasured ? 'no_realizada' : 'medida' });
       });
@@ -1538,7 +1538,7 @@
       if (retry) { state.activePanel = retry.dataset.retryPanel; refreshActivePanel(); }
       handleTechnicalAction(event);
     });
-    addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); });
+    addEventListener('online', () => { setConnection(true); updateOfflineQueueState(); syncPendingIrrigations(false); loadOperationalData(true); });
     addEventListener('offline', () => { setConnection(false); updateOfflineQueueState(); });
     $('#connectionStatus').onclick = () => showStatus(navigator.onLine ? 'Conexión activa. Los registros nuevos se guardan en Supabase y se sincroniza la cola local.' : 'Sin conexión. Puedes registrar riegos; quedarán guardados en este dispositivo hasta recuperar señal.');
     ['#quarterSearch', '#filterCrop', '#filterHouse', '#filterEquipment', '#filterProbe', '#quarterSort'].forEach(selector => $(selector).addEventListener(selector === '#quarterSearch' ? 'input' : 'change', renderQuarters));

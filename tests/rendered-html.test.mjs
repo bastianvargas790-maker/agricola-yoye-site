@@ -93,6 +93,22 @@ test("Aforo panel uses the shared classifier instead of a hardcoded CU threshold
   assert.match(html, /aforo-formulas\.js/);
 });
 
+test("operational panels (Ácido/Descole/Aforo) refresh automatically on reconnect", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(
+    appSource,
+    /addEventListener\('online', \(\) => \{ setConnection\(true\); updateOfflineQueueState\(\); syncPendingIrrigations\(false\); loadOperationalData\(true\); \}\);/
+  );
+});
+
+test("home shows a direct Aforo Rinconada access without a fabricated percentage", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /class="kpi kpi-action aforo-kpi" data-open-panel="aforo"/);
+  assert.doesNotMatch(appSource, /aforo-kpi"[^>]*>[\s\S]{0,200}fmt\(aforo\.percent/);
+});
+
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 
