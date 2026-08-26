@@ -151,3 +151,10 @@ test("approved app keeps private access without the public review bypass", async
   assert.match(html, /id="profileDisplayName">Bastián Vargas</);
   assert.match(html, /id="profileJobTitle">Jefe de riego</);
 });
+
+test("app loads without error when location.hash is empty (no section)", async () => {
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const requested = location\.hash\.slice\(1\);/);
+  assert.match(appSource, /go\(requested && \$\(`\.view#\$\{CSS\.escape\(requested\)\}`\) \? requested : 'inicio'\);/);
+});

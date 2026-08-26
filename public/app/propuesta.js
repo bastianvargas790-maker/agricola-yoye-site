@@ -1625,7 +1625,7 @@
       await updateOfflineQueueState();
       await syncPendingIrrigations(false);
       const requested = location.hash.slice(1);
-      go($(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+      go(requested && $(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
     });
   }
 
