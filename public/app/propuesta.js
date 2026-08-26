@@ -1616,9 +1616,9 @@
     $('#irrigationDate').value = todayIso();
     registerServiceWorker();
     updateOfflineQueueState();
-    addEventListener('yoye-auth-ready', async event => {
-      state.db = event.detail.client;
-      state.session = event.detail.session;
+    async function handleAuthReady(client, session) {
+      state.db = client;
+      state.session = session;
       if (!state.db || !state.session) return;
       await restoreCoreSnapshot();
       if (navigator.onLine) await refreshCoreData(false);
@@ -1626,6 +1626,14 @@
       await syncPendingIrrigations(false);
       const requested = location.hash.slice(1);
       go(requested && $(`.view#${CSS.escape(requested)}`) ? requested : 'inicio');
+    }
+
+    if (window.yoyeAuthState) {
+      handleAuthReady(window.yoyeAuthState.client, window.yoyeAuthState.session);
+    }
+
+    addEventListener('yoye-auth-ready', async event => {
+      await handleAuthReady(event.detail.client, event.detail.session);
     });
   }
 

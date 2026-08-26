@@ -158,3 +158,13 @@ test("app loads without error when location.hash is empty (no section)", async (
   assert.match(appSource, /const requested = location\.hash\.slice\(1\);/);
   assert.match(appSource, /go\(requested && \$\(`\.view#\$\{CSS\.escape\(requested\)\}`\) \? requested : 'inicio'\);/);
 });
+
+test("auth-ready event handling is resilient to timing (session state saved and handler deferred)", async () => {
+  const authSource = await readFile(new URL("../public/assets/shared-auth.js", import.meta.url), "utf8");
+  const appSource = await readFile(new URL("../public/app/propuesta.js", import.meta.url), "utf8");
+
+  assert.match(authSource, /window\.yoyeAuthState=\{client,session\};/);
+  assert.match(appSource, /if \(window\.yoyeAuthState\) \{/);
+  assert.match(appSource, /handleAuthReady\(window\.yoyeAuthState\.client, window\.yoyeAuthState\.session\);/);
+  assert.match(appSource, /async function handleAuthReady\(client, session\)/);
+});
